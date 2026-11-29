@@ -19,11 +19,16 @@ jobs:
           git config user.email "hydra-bot@users.noreply.github.com"
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: '1.22'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - name: Rebaser la branche
         run: |
           git fetch origin stripeaddon
           git rebase origin/stripeaddon
+      - name: Frontend
+        run: cd web && npm ci --no-audit --no-fund && npm run build
       - name: Construire
         run: go build ./...
       - name: Tester

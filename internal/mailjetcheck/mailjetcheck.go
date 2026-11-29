@@ -61,7 +61,11 @@ func Validate(ctx context.Context, key, secret string) (addons.Result, error) {
 		var api apiError
 		_ = json.Unmarshal(raw, &api)
 		result.Status = addons.StatusRejected
-		result.Reason = "Mailjet refuse la paire: " + strings.TrimSpace(api.Message)
+		motif := strings.TrimSpace(api.Message)
+		if motif == "" {
+			motif = "identifiants refusés (HTTP 401 sans détail)"
+		}
+		result.Reason = "Mailjet refuse la paire: " + motif
 		return result, nil
 	default:
 		result.Status = addons.StatusReview

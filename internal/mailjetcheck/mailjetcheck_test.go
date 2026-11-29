@@ -59,3 +59,16 @@ func TestValidateShortPair(t *testing.T) {
 		t.Fatal("couple trop court accepté")
 	}
 }
+
+func TestValidateRejectedWithoutBody(t *testing.T) {
+	withServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	result, err := mailjetcheck.Validate(context.Background(), "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != addons.StatusRejected || strings.TrimSpace(result.Reason) == "" || strings.HasSuffix(result.Reason, ": ") {
+		t.Fatalf("refus muet non traité: %+v", result)
+	}
+}

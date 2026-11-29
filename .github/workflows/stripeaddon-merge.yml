@@ -23,17 +23,34 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Rebaser la branche
+      - name: Tenter fusion et controles
         run: |
-          git fetch origin stripeaddon
-          git rebase origin/stripeaddon
-      - name: Frontend
-        run: cd web && npm ci --no-audit --no-fund && npm run build
-      - name: Construire
-        run: go build ./...
-      - name: Tester
-        run: go test ./...
-      - name: Fusionner et supprimer la branche
+          set +e
+          : > /tmp/rapport.txt
+          exec > >(tee -a /tmp/rapport.txt) 2>&1
+          git fetch origin stripeaddon; R1=$?
+          echo "FETCH=$R1"
+          git rebase origin/stripeaddon; R2=$?
+          echo "REBASE=$R2"
+          ( cd web && npm ci --no-audit --no-fund && npm run build ); R3=$?
+          echo "FRONT=$R3"
+          go build ./...; R4=$?
+          echo "BUILD=$R4"
+          go test ./...; R5=$?
+          echo "TEST=$R5"
+          if [ $R1 -eq 0 ] && [ $R2 -eq 0 ] && [ $R3 -eq 0 ] && [ $R4 -eq 0 ] && [ $R5 -eq 0 ]; then
+            git push origin HEAD:main; echo "PUSH=$?"
+            git push origin --delete stripeaddon; echo "DELBRANCH=$?"
+          else
+            echo "ECHEC - aucune fusion"
+            git rebase --abort 2>/dev/null
+          fi
+      - name: Publier le rapport
+        if: always()
         run: |
-          git push origin HEAD:main
-          git push origin --delete stripeaddon
+          git rebase --abort 2>/dev/null
+          git checkout -B diag-rapport
+          cp /tmp/rapport.txt rapport-diag.txt
+          git add -f rapport-diag.txt
+          git commit -m "diag: rapport de fusion" || true
+          git push -f origin diag-rapport

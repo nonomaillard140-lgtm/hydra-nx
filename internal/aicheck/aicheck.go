@@ -1,0 +1,104 @@
+package aicheck
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"hydra/internal/addons"
+)
+
+// Endpoints restent variables pour permettre les tests hors ligne.
+var OpenAIEndpoint = "https://api.openai.com"
+var AnthropicEndpoint = "https://api.anthropic.com"
+
+var client = &http.Client{Timeout: 8 * time.Second}
+
+type apiError struct {
+	Error struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+type model struct {
+	ID string `json:"id"`
+}
+
+type modelList struct {
+	Data []model `json:"data"`
+}
+
+func get(ctx context.Context, endpoint, path, key string, headers map[string]string) ([]byte, int, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+path, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	for name, value := range headers {
+		request.Header.Set(name, value)
+	}
+	request.Header.Set("Accept", "application/json")
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer response.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(response.Body, 64*1024))
+	return raw, response.StatusCode, err
+}
+
+func validate(ctx context.Context, provider, endpoint, path, key, prefix string, headers map[string]string, action string) (addons.Result, error) {
+	key = strings.TrimSpace(key)
+	if !strings.HasPrefix(key, prefix) || len(key) < 20 {
+		return addons.Result{}, fmt.Errorf("clé %s non exploitable", provider)
+	}
+	result := addons.Result{Action: action, CheckedAt: time.Now().UTC()}
+	raw, status, err := get(ctx, endpoint, path, key, headers)
+	if err != nil {
+		return addons.Result{}, err
+	}
+	switch status {
+	case http.StatusOK:
+	case http.StatusUnauthorized, http.StatusForbidden:
+		var api apiError
+		_ = json.Unmarshal(raw, &api)
+		result.Status = addons.StatusRejected
+		motif := strings.TrimSpace(api.Error.Message)
+		if motif == "" {
+			motif = fmt.Sprintf("clé refusée (HTTP %d sans détail)", status)
+		}
+		result.Reason = provider + " refuse la clé: " + motif
+		return result, nil
+	default:
+		result.Status = addons.StatusReview
+		result.Reason = fmt.Sprintf("réponse %s inattendue HTTP %d", provider, status)
+		return result, nil
+	}
+	var payload modelList
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return addons.Result{}, err
+	}
+	result.Status = addons.StatusValid
+	result.Reason = "clé active confirmée par " + provider
+	if len(payload.Data) > 0 {
+		result.Scope = fmt.Sprintf("%d modèle(s), premier: %s", len(payload.Data), payload.Data[0].ID)
+	}
+	return result, nil
+}
+
+// ValidateOpenAI liste les modèles accessibles. Seule la clé sort, vers OpenAI.
+func ValidateOpenAI(ctx context.Context, key string) (addons.Result, error) {
+	return validate(ctx, "OpenAI", OpenAIEndpoint, "/v1/models", key, "sk-",
+		map[string]string{"Authorization": "Bearer " + strings.TrimSpace(key)},
+		"Révoquer la clé, vérifier la consommation et les clés dérivées")
+}
+
+// ValidateAnthropic liste les modèles accessibles. Seule la clé sort, vers Anthropic.
+func ValidateAnthropic(ctx context.Context, key string) (addons.Result, error) {
+	return validate(ctx, "Anthropic", AnthropicEndpoint, "/v1/models", key, "sk-ant-",
+		map[string]string{"x-api-key": strings.TrimSpace(key), "anthropic-version": "2023-06-01"},
+		"Révoquer la clé, vérifier la consommation et les espaces de travail")
+}

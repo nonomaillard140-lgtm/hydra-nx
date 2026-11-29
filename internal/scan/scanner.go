@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"hydra/internal/addons"
+	"hydra/internal/aicheck"
 	"hydra/internal/awscheck"
 	"hydra/internal/brevocheck"
 	"hydra/internal/extract"
@@ -308,6 +309,18 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 					liveChecks["mandrill"] = result
 				}
 				break
+			}
+		}
+		for _, finding := range findings {
+			switch {
+			case strings.EqualFold(finding.Service, "openai"):
+				if result, err := aicheck.ValidateOpenAI(ctx, finding.Value); err == nil {
+					liveChecks["openai"] = result
+				}
+			case strings.EqualFold(finding.Service, "anthropic"):
+				if result, err := aicheck.ValidateAnthropic(ctx, finding.Value); err == nil {
+					liveChecks["anthropic"] = result
+				}
 			}
 		}
 	}

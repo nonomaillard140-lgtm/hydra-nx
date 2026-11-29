@@ -20,6 +20,7 @@ import (
 	"hydra/internal/extract"
 	"hydra/internal/fuzz"
 	"hydra/internal/jsintel"
+	"hydra/internal/mailjetcheck"
 	"hydra/internal/r2s"
 	"hydra/internal/score"
 	"hydra/internal/store"
@@ -259,6 +260,11 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 				break
 			}
 		}
+		if key, secret, ok := mailjetPair(findings); ok {
+			if result, err := mailjetcheck.Validate(ctx, key, secret); err == nil {
+				liveChecks["mailjet"] = result
+			}
+		}
 	}
 	created := 0
 	seenServices := make(map[string]struct{})
@@ -432,6 +438,23 @@ func awsPair(findings []extract.Finding) (string, string, bool) {
 		case "AWS_ACCESS_KEY_ID", "AWS_ACCESS_KEY":
 			key = finding.Value
 		case "AWS_SECRET_ACCESS_KEY", "AWS_SECRET_KEY":
+			secret = finding.Value
+		}
+	}
+	if key == "" || secret == "" {
+		return "", "", false
+	}
+	return key, secret, true
+}
+
+// mailjetPair recompose la paire Mailjet dispersée en deux variables distinctes.
+func mailjetPair(findings []extract.Finding) (string, string, bool) {
+	var key, secret string
+	for _, finding := range findings {
+		switch strings.ToUpper(finding.Variable) {
+		case "MAILJET_API_KEY", "MAILJET_KEY", "MAILJET_PUBLIC_KEY", "MJ_APIKEY_PUBLIC":
+			key = finding.Value
+		case "MAILJET_API_SECRET", "MAILJET_SECRET", "MAILJET_SECRET_KEY", "MJ_APIKEY_PRIVATE":
 			secret = finding.Value
 		}
 	}

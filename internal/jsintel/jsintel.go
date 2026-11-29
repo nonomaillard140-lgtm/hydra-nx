@@ -10,6 +10,9 @@ import (
 
 const MaxScripts = 12
 
+// MaxExternalScripts borne les scripts hors domaine suivis.
+const MaxExternalScripts = 4
+
 var (
 	scriptPattern   = regexp.MustCompile(`(?i)<script[^>]+src=["']([^"']+)["']`)
 	mapPattern      = regexp.MustCompile(`(?i)sourcemappingurl=([^\s*]+)`)
@@ -29,25 +32,60 @@ func absolute(base *url.URL, ref string) (string, bool) {
 	return parsed.String(), true
 }
 
-func Scripts(page []byte, base *url.URL) []string {
+func absoluteAny(base *url.URL, ref string) (string, bool) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" || strings.HasPrefix(ref, "data:") || strings.HasPrefix(ref, "javascript:") {
+		return "", false
+	}
+	parsed, err := base.Parse(ref)
+	if err != nil || parsed.Host == "" {
+		return "", false
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return "", false
+	}
+	parsed.Fragment = ""
+	return parsed.String(), true
+}
+
+// ScriptsWith collecte les scripts de la page. Les scripts hors domaine ne
+// sont retenus que si external est vrai, et plafonnés pour borner les requêtes.
+func ScriptsWith(page []byte, base *url.URL, external bool) []string {
 	seen := make(map[string]struct{})
 	out := make([]string, 0, MaxScripts)
+	externes := 0
 	for _, match := range scriptPattern.FindAllSubmatch(page, 200) {
-		full, ok := absolute(base, string(match[1]))
+		ref := string(match[1])
+		interne := true
+		full, ok := absolute(base, ref)
 		if !ok {
-			continue
+			if !external {
+				continue
+			}
+			full, ok = absoluteAny(base, ref)
+			if !ok || externes >= MaxExternalScripts {
+				continue
+			}
+			interne = false
 		}
 		if _, duplicate := seen[full]; duplicate {
 			continue
 		}
 		seen[full] = struct{}{}
 		out = append(out, full)
+		if !interne {
+			externes++
+		}
 		if len(out) >= MaxScripts {
 			break
 		}
 	}
 	sort.Strings(out)
 	return out
+}
+
+func Scripts(page []byte, base *url.URL) []string {
+	return ScriptsWith(page, base, false)
 }
 
 func Maps(body []byte, base *url.URL) []string {

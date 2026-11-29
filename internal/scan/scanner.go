@@ -20,6 +20,7 @@ import (
 	"hydra/internal/extract"
 	"hydra/internal/fuzz"
 	"hydra/internal/jsintel"
+	"hydra/internal/mailguncheck"
 	"hydra/internal/mailjetcheck"
 	"hydra/internal/r2s"
 	"hydra/internal/score"
@@ -263,6 +264,14 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 		if key, secret, ok := mailjetPair(findings); ok {
 			if result, err := mailjetcheck.Validate(ctx, key, secret); err == nil {
 				liveChecks["mailjet"] = result
+			}
+		}
+		for _, finding := range findings {
+			if strings.EqualFold(finding.Service, "mailgun") {
+				if result, err := mailguncheck.Validate(ctx, finding.Value); err == nil {
+					liveChecks["mailgun"] = result
+				}
+				break
 			}
 		}
 	}

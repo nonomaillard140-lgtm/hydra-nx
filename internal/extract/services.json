@@ -5,6 +5,7 @@
   {"name":"mailgun","pattern":"(?i)(MAILGUN)"},
   {"name":"brevo","pattern":"(?i)(BREVO|SENDINBLUE)"},
   {"name":"postmark","pattern":"(?i)(POSTMARK)"},
+  {"name":"sparkpost","pattern":"(?i)(SPARKPOST)"},
   {"name":"mailjet","pattern":"(?i)(MAILJET)"},
   {"name":"github","pattern":"(?i)(GITHUB|GH_TOKEN|^ghp_|^github_pat_)"},
   {"name":"gitlab","pattern":"(?i)(GITLAB|^glpat-)"},

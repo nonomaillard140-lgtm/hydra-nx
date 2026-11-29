@@ -26,6 +26,7 @@ import (
 	"hydra/internal/postmarkcheck"
 	"hydra/internal/r2s"
 	"hydra/internal/score"
+	"hydra/internal/sparkpostcheck"
 	"hydra/internal/store"
 	"hydra/internal/stripecheck"
 )
@@ -288,6 +289,14 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 			if strings.EqualFold(finding.Service, "postmark") {
 				if result, err := postmarkcheck.Validate(ctx, finding.Value); err == nil {
 					liveChecks["postmark"] = result
+				}
+				break
+			}
+		}
+		for _, finding := range findings {
+			if strings.EqualFold(finding.Service, "sparkpost") {
+				if result, err := sparkpostcheck.Validate(ctx, finding.Value); err == nil {
+					liveChecks["sparkpost"] = result
 				}
 				break
 			}

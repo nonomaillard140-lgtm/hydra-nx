@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"hydra/internal/addons"
+	"hydra/internal/awscheck"
 	"hydra/internal/extract"
 	"hydra/internal/fuzz"
 	"hydra/internal/jsintel"
@@ -242,6 +243,12 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 		sum := sha256.Sum256(response.Body)
 		findings = []extract.Finding{{Service: "generic", Variable: "exposure", Redacted: exposure.Summary, ValueHash: base64.RawURLEncoding.EncodeToString(sum[:])}}
 	}
+	var live *addons.Result
+	if key, secret, ok := awsPair(findings); ok && s.store.StringSetting(ctx, "addons_live", "true") == "true" {
+		if validated, err := awscheck.Validate(ctx, key, secret); err == nil {
+			live = &validated
+		}
+	}
 	created := 0
 	seenServices := make(map[string]struct{})
 	for _, finding := range findings {
@@ -255,6 +262,9 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 		seenServices[service+"\x00"+finding.ValueHash] = struct{}{}
 		rating := score.Score(exposure.Vuln, service, len(findings))
 		result := s.addons.Validate(ctx, addons.Evidence{Service: service, Redacted: finding.Redacted, Hash: finding.ValueHash, Value: finding.Value})
+		if live != nil && service == "aws" {
+			result = *live
+		}
 		smtpUsable := result.Status == addons.StatusPlausible && (service == "smtp" || service == "o365")
 		secretEnc, _ := s.store.Encrypt(finding.Value)
 		hit, err := s.store.UpsertHit(ctx, store.Hit{CrackID: crack.ID, UserID: crack.UserID, Host: host, Path: requestPath,
@@ -401,4 +411,21 @@ func chunkPath(path string) bool {
 	return strings.Contains(path, "/_next/static/") ||
 		strings.Contains(path, "/static/js/") ||
 		strings.HasSuffix(path, ".min.js")
+}
+
+// awsPair recompose la paire AWS dispersée en deux variables distinctes.
+func awsPair(findings []extract.Finding) (string, string, bool) {
+	var key, secret string
+	for _, finding := range findings {
+		switch strings.ToUpper(finding.Variable) {
+		case "AWS_ACCESS_KEY_ID", "AWS_ACCESS_KEY":
+			key = finding.Value
+		case "AWS_SECRET_ACCESS_KEY", "AWS_SECRET_KEY":
+			secret = finding.Value
+		}
+	}
+	if key == "" || secret == "" {
+		return "", "", false
+	}
+	return key, secret, true
 }

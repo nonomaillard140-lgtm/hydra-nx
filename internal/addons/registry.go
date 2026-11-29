@@ -15,6 +15,8 @@ const (
 	StatusReview    Status = "manual_review"
 	StatusPlausible Status = "plausible_local"
 	StatusInvalid   Status = "invalid_local"
+	StatusValid     Status = "valid"
+	StatusRejected  Status = "invalid"
 )
 
 type Addon struct {

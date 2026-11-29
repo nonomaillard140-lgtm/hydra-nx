@@ -1,0 +1,25 @@
+name: cleanup
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: retirer les workflows de chantier
+        run: |
+          git config user.name "hydra-bot"
+          git config user.email "bot@securedosc.work"
+          cd .github/workflows
+          for file in awsaddon.yml awsaddon-merge.yml cleanup.yml; do
+            git rm -q "$file"
+          done
+          cd ../..
+          git commit -m "chore: ne conserver que ci.yml"
+          git push origin main
+      - name: retirer la branche
+        run: git push origin --delete awsaddon

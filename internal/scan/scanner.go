@@ -297,8 +297,10 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 			path = parsed.Path
 		}
 		if exposure, ok := extract.Detect(path, response.Body); ok && exposure.Confidence >= 55 {
-			if created, err := s.recordExposure(ctx, crack, target, path, response, exposure); err == nil {
-				stats.Hits += created
+			if filtered, keep := FilterFindings(exposure, chunkPath(path)); keep {
+				if created, err := s.recordExposure(ctx, crack, target, path, response, filtered); err == nil {
+					stats.Hits += created
+				}
 			}
 		}
 		stats.Endpoints += len(jsintel.Endpoints(response.Body))
@@ -372,4 +374,31 @@ func (s *Scanner) recordR2S(ctx context.Context, crack store.Crack, host string,
 		s.OnHit(hit)
 	}
 	return 1, nil
+}
+
+// FilterFindings retire les motifs génériques sur les fichiers de
+// framework, où le code minifié produit beaucoup de faux positifs.
+// Les findings typés (smtp, database, api…) sont toujours conservés.
+func FilterFindings(exposure extract.Exposure, chunk bool) (extract.Exposure, bool) {
+	if !chunk {
+		return exposure, true
+	}
+	kept := make([]extract.Finding, 0, len(exposure.Findings))
+	for _, finding := range exposure.Findings {
+		if finding.Service == "" || finding.Service == "generic" {
+			continue
+		}
+		kept = append(kept, finding)
+	}
+	if len(kept) == 0 {
+		return exposure, false
+	}
+	exposure.Findings = kept
+	return exposure, true
+}
+
+func chunkPath(path string) bool {
+	return strings.Contains(path, "/_next/static/") ||
+		strings.Contains(path, "/static/js/") ||
+		strings.HasSuffix(path, ".min.js")
 }

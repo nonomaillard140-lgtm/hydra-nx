@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"hydra/internal/auth"
+	"hydra/internal/extract"
 	"hydra/internal/scan"
 	"hydra/internal/store"
 )
@@ -77,5 +78,23 @@ func TestAuthorizedScanStoresOnlyRedactedProof(t *testing.T) {
 	updated, err := st.CrackByID(ctx, crack.ID, user.ID)
 	if err != nil || updated.Status != "completed" || !strings.Contains(updated.StatsJSON, `"hits":1`) {
 		t.Fatalf("scan non terminé: %+v %v", updated, err)
+	}
+}
+
+func TestFilterFindingsDropsGenericOnChunks(t *testing.T) {
+	mixed := extract.Exposure{Vuln: "secret_pattern", Confidence: 60, Findings: []extract.Finding{
+		{Service: "generic", Redacted: "motif décoratif"},
+		{Service: "smtp", Redacted: "DB_PASSWORD=<redacted>"},
+	}}
+	filtered, keep := scan.FilterFindings(mixed, true)
+	if !keep || len(filtered.Findings) != 1 || filtered.Findings[0].Service != "smtp" {
+		t.Fatalf("filtrage incorrect: %+v %v", filtered, keep)
+	}
+	onlyGeneric := extract.Exposure{Vuln: "secret_pattern", Confidence: 60, Findings: []extract.Finding{{Service: "generic", Redacted: "bruit"}}}
+	if _, keep := scan.FilterFindings(onlyGeneric, true); keep {
+		t.Fatal("bruit conservé sur un chunk")
+	}
+	if _, keep := scan.FilterFindings(onlyGeneric, false); !keep {
+		t.Fatal("bruit supprimé hors chunk")
 	}
 }

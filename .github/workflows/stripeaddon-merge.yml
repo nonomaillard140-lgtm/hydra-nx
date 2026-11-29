@@ -1,0 +1,34 @@
+name: stripeaddon-merge
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Configurer git
+        run: |
+          git config user.name "hydra-bot"
+          git config user.email "hydra-bot@users.noreply.github.com"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Rebaser la branche
+        run: |
+          git fetch origin stripeaddon
+          git rebase origin/stripeaddon
+      - name: Construire
+        run: go build ./...
+      - name: Tester
+        run: go test ./...
+      - name: Fusionner et supprimer la branche
+        run: |
+          git push origin HEAD:main
+          git push origin --delete stripeaddon

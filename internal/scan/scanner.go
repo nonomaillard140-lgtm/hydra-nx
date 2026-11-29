@@ -17,6 +17,7 @@ import (
 
 	"hydra/internal/addons"
 	"hydra/internal/awscheck"
+	"hydra/internal/brevocheck"
 	"hydra/internal/extract"
 	"hydra/internal/fuzz"
 	"hydra/internal/jsintel"
@@ -270,6 +271,14 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 			if strings.EqualFold(finding.Service, "mailgun") {
 				if result, err := mailguncheck.Validate(ctx, finding.Value); err == nil {
 					liveChecks["mailgun"] = result
+				}
+				break
+			}
+		}
+		for _, finding := range findings {
+			if strings.EqualFold(finding.Service, "brevo") {
+				if result, err := brevocheck.Validate(ctx, finding.Value); err == nil {
+					liveChecks["brevo"] = result
 				}
 				break
 			}

@@ -23,6 +23,7 @@ import (
 	"hydra/internal/r2s"
 	"hydra/internal/score"
 	"hydra/internal/store"
+	"hydra/internal/stripecheck"
 )
 
 type Scanner struct {
@@ -243,10 +244,20 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 		sum := sha256.Sum256(response.Body)
 		findings = []extract.Finding{{Service: "generic", Variable: "exposure", Redacted: exposure.Summary, ValueHash: base64.RawURLEncoding.EncodeToString(sum[:])}}
 	}
-	var live *addons.Result
-	if key, secret, ok := awsPair(findings); ok && s.store.StringSetting(ctx, "addons_live", "true") == "true" {
-		if validated, err := awscheck.Validate(ctx, key, secret); err == nil {
-			live = &validated
+	liveChecks := make(map[string]addons.Result)
+	if s.store.StringSetting(ctx, "addons_live", "true") == "true" {
+		if key, secret, ok := awsPair(findings); ok {
+			if result, err := awscheck.Validate(ctx, key, secret); err == nil {
+				liveChecks["aws"] = result
+			}
+		}
+		for _, finding := range findings {
+			if strings.EqualFold(finding.Service, "stripe") {
+				if result, err := stripecheck.Validate(ctx, finding.Value); err == nil {
+					liveChecks["stripe"] = result
+				}
+				break
+			}
 		}
 	}
 	created := 0
@@ -262,8 +273,8 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 		seenServices[service+"\x00"+finding.ValueHash] = struct{}{}
 		rating := score.Score(exposure.Vuln, service, len(findings))
 		result := s.addons.Validate(ctx, addons.Evidence{Service: service, Redacted: finding.Redacted, Hash: finding.ValueHash, Value: finding.Value})
-		if live != nil && service == "aws" {
-			result = *live
+		if replacement, ok := liveChecks[service]; ok {
+			result = replacement
 		}
 		smtpUsable := result.Status == addons.StatusPlausible && (service == "smtp" || service == "o365")
 		secretEnc, _ := s.store.Encrypt(finding.Value)

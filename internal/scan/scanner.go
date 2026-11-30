@@ -368,7 +368,7 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 	if r2s.NextJS(page.Body) {
 		s.probeR2S(ctx, crack, base, target, stats)
 	}
-	for _, script := range jsintel.Scripts(page.Body, base) {
+	for _, script := range jsintel.ScriptsWith(page.Body, base, s.store.StringSetting(ctx, "js_ext", "false") == "true") {
 		if ctx.Err() != nil {
 			return
 		}

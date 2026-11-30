@@ -16,7 +16,7 @@ const MaxExternalScripts = 4
 var (
 	scriptPattern   = regexp.MustCompile(`(?i)<script[^>]+src=["']([^"']+)["']`)
 	mapPattern      = regexp.MustCompile(`(?i)sourcemappingurl=([^\s*]+)`)
-	endpointPattern = regexp.MustCompile("[\"'\x60](/(?:api|v1|v2|graphql|rest|admin|internal|auth)[a-zA-Z0-9_\\-/.]*)[\"'\x60]")
+	endpointPattern = regexp.MustCompile("[\"'\x60](/(?:api|v1|v2|graphql|rest|admin|internal|auth)[a-zA-Z0-9_?&=%\\-/.]*)[\"'\x60]")
 )
 
 func absolute(base *url.URL, ref string) (string, bool) {

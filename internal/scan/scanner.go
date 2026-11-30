@@ -111,13 +111,11 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 		return
 	}
 	s.jsIntel(ctx, crack, base, target, stats)
-	variants := pathConfig.Variants
-	if len(variants) == 0 {
-		variants = fuzz.VariantPaths(pathConfig.Raw)
-		if s.store.StringSetting(ctx, "variants_extended", "false") == "true" {
-			variants = fuzz.VariantsExtended(pathConfig.Raw)
-		}
+	variants := fuzz.VariantPaths(pathConfig.Raw)
+	if s.store.StringSetting(ctx, "variants_extended", "false") == "true" {
+		variants = fuzz.VariantsExtended(pathConfig.Raw)
 	}
+	variants = mergeVariants(variants, pathConfig.Variants)
 	responses := make([]fuzz.Response, 0, len(variants))
 	for _, variant := range variants {
 		requestURL, err := joinTargetPath(base, variant)
@@ -151,6 +149,31 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 		}
 		stats.Hits += created
 	}
+}
+
+// MaxVariants borne le nombre de formes testées par sonde.
+const MaxVariants = 24
+
+// mergeVariants réunit les variantes calculées et celles stockées, sans doublon.
+func mergeVariants(calculated, stored []string) []string {
+	seen := make(map[string]struct{}, len(calculated)+len(stored))
+	out := make([]string, 0, len(calculated)+len(stored))
+	for _, list := range [][]string{calculated, stored} {
+		for _, variant := range list {
+			if variant == "" {
+				continue
+			}
+			if _, duplicate := seen[variant]; duplicate {
+				continue
+			}
+			seen[variant] = struct{}{}
+			out = append(out, variant)
+			if len(out) >= MaxVariants {
+				return out
+			}
+		}
+	}
+	return out
 }
 
 func joinTargetPath(base *url.URL, variant string) (string, error) {

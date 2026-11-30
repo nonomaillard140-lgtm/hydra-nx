@@ -33,6 +33,17 @@ func pct(s, hex string) string {
 	return b.String()
 }
 
+func fullPct(s, hex string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		b.WriteByte('%')
+		b.WriteByte(hex[c>>4])
+		b.WriteByte(hex[c&0x0f])
+	}
+	return b.String()
+}
+
 func VariantsExtended(raw string) []string {
 	if !strings.HasPrefix(raw, "/") {
 		raw = "/" + raw
@@ -58,5 +69,11 @@ func VariantsExtended(raw string) []string {
 	if i := strings.LastIndex(raw, "."); i > strings.LastIndex(raw, "/") {
 		add(raw[:i] + "%00" + raw[i:])
 	}
+	add(fullPct(raw, "0123456789abcdef"))
+	add("/" + raw)
+	add(strings.ToUpper(raw))
+	add(raw + "%20")
+	add(raw + ".")
+	add(raw + ";")
 	return out
 }

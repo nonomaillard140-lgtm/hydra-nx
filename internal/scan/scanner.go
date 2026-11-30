@@ -208,6 +208,14 @@ func (s *Scanner) get(ctx context.Context, requestURL string) (fuzz.Response, er
 		}
 		req.Header.Set("User-Agent", "Hydra-Defensive-Scanner/1.0")
 		req.Header.Set("Accept", "text/plain,application/json,text/html;q=0.8")
+		if s.store.StringSetting(ctx, "waf_bypass", "false") == "true" {
+			req.Header.Set("X-Forwarded-For", "127.0.0.1")
+			req.Header.Set("X-Originating-IP", "127.0.0.1")
+			req.Header.Set("X-Remote-IP", "127.0.0.1")
+			req.Header.Set("X-Client-IP", "127.0.0.1")
+			req.Header.Set("X-Real-IP", "127.0.0.1")
+			req.Header.Set("X-Forwarded-Proto", "https")
+		}
 		resp, err := s.client.Do(req)
 		if err != nil {
 			lastErr = err

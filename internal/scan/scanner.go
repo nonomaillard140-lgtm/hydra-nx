@@ -17,6 +17,7 @@ import (
 
 	"hydra/internal/addons"
 	"hydra/internal/aicheck"
+	"hydra/internal/ajs"
 	"hydra/internal/awscheck"
 	"hydra/internal/brevocheck"
 	"hydra/internal/extract"
@@ -401,6 +402,9 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 		s.probeR2S(ctx, crack, base, target, stats)
 	}
 	endpoints := make([]string, 0, 32)
+	if s.store.StringSetting(ctx, "ajs", "false") == "true" && ajs.Present(page.Body) {
+		s.probeAJS(ctx, crack, target, page.Body, stats)
+	}
 	for _, script := range jsintel.ScriptsWith(page.Body, base, s.store.StringSetting(ctx, "js_ext", "false") == "true") {
 		if ctx.Err() != nil {
 			return
@@ -447,6 +451,38 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 	}
 	if len(endpoints) > 0 && s.store.StringSetting(ctx, "uafr", "false") == "true" {
 		s.probeUAFR(ctx, crack, base, target, endpoints, stats)
+	}
+}
+
+// probeAJS signale une application AngularJS et analyse ses blocs en ligne.
+func (s *Scanner) probeAJS(ctx context.Context, crack store.Crack, target string, page []byte, stats *Stats) {
+	rating := score.Score("ajs-angularjs", "angularjs", 1)
+	proof := "application AngularJS"
+	if version := ajs.Version(page); version != "" {
+		proof += " " + version
+	}
+	hit, err := s.store.UpsertHit(ctx, store.Hit{CrackID: crack.ID, UserID: crack.UserID, Host: target, Path: "/",
+		Vuln: "ajs-angularjs", Service: "angularjs", SecretRedacted: proof,
+		SecretHash: s.store.Fingerprint("ajs\x00" + target), Status: "detected",
+		Points: rating.Points, CashScore: rating.Priority})
+	if err == nil {
+		stats.Hits++
+		if s.OnHit != nil {
+			s.OnHit(hit)
+		}
+	}
+	for index, body := range ajs.Inline(page) {
+		if ctx.Err() != nil {
+			return
+		}
+		exposure, ok := extract.Detect("/", body)
+		if !ok || exposure.Confidence < 55 {
+			continue
+		}
+		requestPath := fmt.Sprintf("/#inline-%d", index+1)
+		if created, err := s.recordExposure(ctx, crack, target, requestPath, fuzz.Response{Status: 200, Body: body}, exposure); err == nil {
+			stats.Hits += created
+		}
 	}
 }
 

@@ -19,6 +19,10 @@ func Score(vuln, service string, findings int) Result {
 		points = 45
 	case "debug_exposure", "metadata_exposure":
 		points = 25
+	case "uafr-file-read":
+		points = 70
+	case "ajs-angularjs":
+		points = 35
 	}
 	if findings > 0 {
 		points += min(findings*3, 30)

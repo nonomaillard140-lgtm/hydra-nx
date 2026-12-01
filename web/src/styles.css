@@ -436,3 +436,12 @@ tbody tr:hover { background: #d4af3709; }
 .state.completed, .state.detected, .state.sent { border-color: #33402c; }
 .state.failed, .state.cancelled { border-color: #5a2f2a; }
 @media (max-width: 640px) { .scan-band { grid-template-columns: 1fr; } }
+
+/* État de sécurité et codes de secours */
+.sec-band { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-bottom: 22px; border: 1px solid #262b35; background: #1e232c; }
+.sec-band > div { background: #0d1119; padding: 14px 16px; }
+.sec-band strong { display: block; margin-top: 6px; color: var(--accent-soft); font-size: 1rem; font-weight: 500; }
+.recovery { border: 1px solid #6a5622; background: #d4af3708; }
+.recovery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.recovery code { display: block; border: 1px solid #262b35; background: #0a0d14; padding: 7px 9px; color: var(--accent-soft); font-size: .74rem; letter-spacing: .06em; }
+@media (max-width: 640px) { .sec-band { grid-template-columns: 1fr; } .recovery-grid { grid-template-columns: 1fr; } }

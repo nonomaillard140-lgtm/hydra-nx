@@ -35,15 +35,17 @@ import (
 	"hydra/internal/store"
 	"hydra/internal/stripecheck"
 	"hydra/internal/subdomains"
+	"hydra/internal/tlsfp"
 	"hydra/internal/uafr"
 )
 
 type Scanner struct {
-	store   *store.Store
-	client  *http.Client
-	limiter *HostLimiter
-	addons  *addons.Registry
-	OnHit   func(store.Hit)
+	store    *store.Store
+	client   *http.Client
+	clientFP *http.Client
+	limiter  *HostLimiter
+	addons   *addons.Registry
+	OnHit    func(store.Hit)
 }
 
 type Stats struct {
@@ -67,7 +69,7 @@ func NewScanner(st *store.Store, timeout time.Duration, hostLimit int) *Scanner 
 		IdleConnTimeout:     60 * time.Second,
 		ForceAttemptHTTP2:   true,
 	}
-	client := &http.Client{Transport: transport, Timeout: timeout + 5*time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	repli := func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 3 {
 			return errors.New("trop de redirections")
 		}
@@ -77,8 +79,12 @@ func NewScanner(st *store.Store, timeout time.Duration, hostLimit int) *Scanner 
 			return errors.New("redirection hors de la cible autorisée refusée")
 		}
 		return nil
-	}}
-	return &Scanner{store: st, client: client, limiter: NewHostLimiter(hostLimit), addons: addons.NewRegistry()}
+	}
+	client := &http.Client{Transport: transport, Timeout: timeout + 5*time.Second, CheckRedirect: repli}
+	empreinte := transport.Clone()
+	empreinte.DialTLSContext = tlsfp.Dial
+	clientFP := &http.Client{Transport: empreinte, Timeout: timeout + 5*time.Second, CheckRedirect: repli}
+	return &Scanner{store: st, client: client, clientFP: clientFP, limiter: NewHostLimiter(hostLimit), addons: addons.NewRegistry()}
 }
 
 func (s *Scanner) RunCrack(ctx context.Context, crackID int64) error {
@@ -314,7 +320,15 @@ func (s *Scanner) getLimite(ctx context.Context, requestURL string, limite int64
 			req.Header.Set("X-Real-IP", "127.0.0.1")
 			req.Header.Set("X-Forwarded-Proto", "https")
 		}
-		resp, err := s.client.Do(req)
+		client := s.client
+		empreinte := s.store.StringSetting(ctx, "tls_fingerprint", "false") == "true"
+		if empreinte {
+			client = s.clientFP
+		}
+		resp, err := client.Do(req)
+		if err != nil && empreinte {
+			resp, err = s.client.Do(req.Clone(ctx))
+		}
 		if err != nil {
 			lastErr = err
 			break

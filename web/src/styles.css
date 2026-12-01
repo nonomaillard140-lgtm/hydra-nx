@@ -445,3 +445,11 @@ tbody tr:hover { background: #d4af3709; }
 .recovery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .recovery code { display: block; border: 1px solid #262b35; background: #0a0d14; padding: 7px 9px; color: var(--accent-soft); font-size: .74rem; letter-spacing: .06em; }
 @media (max-width: 640px) { .sec-band { grid-template-columns: 1fr; } .recovery-grid { grid-template-columns: 1fr; } }
+
+/* Administration numérotée */
+.admin-grid { counter-reset: panneau; }
+.admin-section h2::before { counter-increment: panneau; content: counter(panneau, decimal-leading-zero); margin-right: 3px; color: #6f6a5f; font-size: .62rem; letter-spacing: .22em; }
+.flag-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 4px 0 8px; border: 1px solid #262b35; border-top: 2px solid #6a5622; background: #0b0e14; padding: 18px; }
+.flag-grid legend { padding: 0 8px; color: var(--accent-soft); font-size: .64rem; letter-spacing: .18em; text-transform: uppercase; }
+.split-band { border-left: 2px solid #6a5622; padding-left: 18px; background: linear-gradient(90deg, #d4af3708, transparent 70%); }
+@media (max-width: 640px) { .flag-grid { grid-template-columns: 1fr; } }

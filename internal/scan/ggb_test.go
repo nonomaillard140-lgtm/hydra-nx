@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"hydra/internal/ggb"
+	"hydra/internal/score"
 )
 
 func TestRawURLGithub(t *testing.T) {
@@ -29,5 +30,22 @@ func TestRawURLGitlab(t *testing.T) {
 func TestRawURLFournisseurInconnu(t *testing.T) {
 	if _, err := rawURL(ggb.Repo{Provider: "bitbucket", Owner: "a", Name: "b"}, "main", "x"); err == nil {
 		t.Fatal("fournisseur non pris en charge accepté")
+	}
+}
+
+func TestGgbVulnPrefixe(t *testing.T) {
+	if got := ggbVuln("env_exposure"); got != "ggb-env_exposure" {
+		t.Fatalf("préfixe inattendu: %s", got)
+	}
+	if got := ggbVuln(""); got != "ggb-exposure" {
+		t.Fatalf("repli inattendu: %s", got)
+	}
+}
+
+func TestScoreConserveLePoidsGgb(t *testing.T) {
+	direct := score.Score("env_exposure", "stripe", 2)
+	depot := score.Score("ggb-env_exposure", "stripe", 2)
+	if direct != depot {
+		t.Fatalf("poids modifié: %+v contre %+v", direct, depot)
 	}
 }

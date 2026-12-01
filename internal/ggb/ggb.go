@@ -2,6 +2,7 @@ package ggb
 
 import (
 	"net/url"
+	"sort"
 	"strings"
 )
 
@@ -19,6 +20,11 @@ var providers = map[string]string{
 	"github.com":    "github",
 	"gitlab.com":    "gitlab",
 	"bitbucket.org": "bitbucket",
+}
+
+var exclus = []string{
+	"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "composer.lock",
+	"cargo.lock", "poetry.lock", "gemfile.lock", ".min.js", ".map",
 }
 
 var interessants = []string{
@@ -52,9 +58,25 @@ func Parse(target string) (Repo, bool) {
 	return Repo{Provider: provider, Host: strings.ToLower(parties[0]), Owner: owner, Name: nom}, true
 }
 
-// Filtrer retient les fichiers de configuration, les plus courts d'abord.
+// rang classe les fichiers par intérêt décroissant.
+func rang(chemin string) int {
+	lower := strings.ToLower(chemin)
+	switch {
+	case strings.HasPrefix(lower, ".env") || strings.Contains(lower, "/.env"):
+		return 0
+	case strings.Contains(lower, "credential") || strings.Contains(lower, "secret"):
+		return 1
+	case strings.Contains(lower, "config"):
+		return 2
+	case strings.Contains(lower, "docker-compose"):
+		return 3
+	}
+	return 4
+}
+
+// Filtrer retient les fichiers de configuration, les plus intéressants d'abord.
 func Filtrer(chemins []string) []string {
-	out := make([]string, 0, MaxFiles)
+	candidats := make([]string, 0, len(chemins))
 	seen := make(map[string]bool)
 	for _, chemin := range chemins {
 		lower := strings.ToLower(chemin)
@@ -65,16 +87,28 @@ func Filtrer(chemins []string) []string {
 				break
 			}
 		}
+		for _, exclu := range exclus {
+			if strings.HasSuffix(lower, exclu) {
+				match = false
+				break
+			}
+		}
 		if !match || seen[chemin] || len(chemin) > 200 {
 			continue
 		}
 		seen[chemin] = true
-		out = append(out, chemin)
-		if len(out) >= MaxFiles {
-			break
-		}
+		candidats = append(candidats, chemin)
 	}
-	return out
+	sort.SliceStable(candidats, func(i, j int) bool {
+		if rang(candidats[i]) != rang(candidats[j]) {
+			return rang(candidats[i]) < rang(candidats[j])
+		}
+		return len(candidats[i]) < len(candidats[j])
+	})
+	if len(candidats) > MaxFiles {
+		candidats = candidats[:MaxFiles]
+	}
+	return candidats
 }
 
 // Echappe composant pour les API GitLab.

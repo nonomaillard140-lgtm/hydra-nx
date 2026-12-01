@@ -558,6 +558,31 @@ func rawURL(repo ggb.Repo, branche, chemin string) (string, error) {
 	return "", fmt.Errorf("fournisseur de dépôt non pris en charge: %s", repo.Provider)
 }
 
+// filtreDepot réduit le bruit des fichiers de configuration volumineux:
+// un .env garde tout, les autres sont plafonnés en motifs génériques.
+func filtreDepot(chemin string, exposure extract.Exposure) (extract.Exposure, bool) {
+	lower := strings.ToLower(chemin)
+	if strings.HasPrefix(lower, ".env") || strings.Contains(lower, "/.env") {
+		return exposure, true
+	}
+	kept := make([]extract.Finding, 0, len(exposure.Findings))
+	generiques := 0
+	for _, finding := range exposure.Findings {
+		if finding.Service == "" || finding.Service == "generic" {
+			if generiques >= 3 {
+				continue
+			}
+			generiques++
+		}
+		kept = append(kept, finding)
+	}
+	if len(kept) == 0 {
+		return exposure, false
+	}
+	exposure.Findings = kept
+	return exposure, true
+}
+
 // ggbVuln marque une exposition repérée dans un dépôt, pour la distinguer
 // d'une exposition servie directement par le site.
 func ggbVuln(vuln string) string {
@@ -663,6 +688,10 @@ func (s *Scanner) scanRepo(ctx context.Context, crack store.Crack, target string
 		stats.Files++
 		exposure, ok := extract.Detect(fichier, response.Body)
 		if !ok || exposure.Confidence < 55 {
+			continue
+		}
+		exposure, keep := filtreDepot(fichier, exposure)
+		if !keep {
 			continue
 		}
 		exposure.Vuln = ggbVuln(exposure.Vuln)

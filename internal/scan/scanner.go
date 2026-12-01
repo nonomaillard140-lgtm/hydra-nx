@@ -34,6 +34,7 @@ import (
 	"hydra/internal/sparkpostcheck"
 	"hydra/internal/store"
 	"hydra/internal/stripecheck"
+	"hydra/internal/subdomains"
 	"hydra/internal/uafr"
 )
 
@@ -97,9 +98,14 @@ func (s *Scanner) RunCrack(ctx context.Context, crackID int64) error {
 	if !list.Authorized || !crack.Confirmed {
 		return errors.New("périmètre sans autorisation confirmée")
 	}
-	stats := Stats{Targets: len(list.Items)}
+	cibles := list.Items
+	stats := Stats{}
+	if s.store.StringSetting(ctx, "subdomains", "false") == "true" {
+		cibles = s.etendre(ctx, cibles, &stats)
+	}
+	stats.Targets = len(cibles)
 	_ = s.store.SetCrackStatus(ctx, crack.ID, "running", store.MarshalJSON(stats))
-	for _, target := range list.Items {
+	for _, target := range cibles {
 		if err := ctx.Err(); err != nil {
 			_ = s.store.SetCrackStatus(ctx, crack.ID, "cancelled", store.MarshalJSON(stats))
 			return err
@@ -108,6 +114,46 @@ func (s *Scanner) RunCrack(ctx context.Context, crackID int64) error {
 		_ = s.store.SetCrackStatus(ctx, crack.ID, "running", store.MarshalJSON(stats))
 	}
 	return s.store.SetCrackStatus(context.WithoutCancel(ctx), crack.ID, "completed", store.MarshalJSON(stats))
+}
+
+// MaxSousDomaines borne l'ajout total de cibles par scan.
+const MaxSousDomaines = 30
+
+// etendre ajoute les sous-domaines découverts par le journal de transparence.
+func (s *Scanner) etendre(ctx context.Context, cibles []string, stats *Stats) []string {
+	out := append([]string{}, cibles...)
+	vus := make(map[string]bool, len(cibles))
+	for _, cible := range cibles {
+		vus[strings.ToLower(cible)] = true
+	}
+	ajoutes := 0
+	for _, cible := range cibles {
+		if ctx.Err() != nil || ajoutes >= MaxSousDomaines {
+			break
+		}
+		if _, depot := ggb.Parse(cible); depot || !subdomains.DomaineNu(cible) {
+			continue
+		}
+		for _, sous := range s.sousDomaines(ctx, cible, stats) {
+			if vus[sous] || ajoutes >= MaxSousDomaines {
+				continue
+			}
+			vus[sous] = true
+			out = append(out, sous)
+			ajoutes++
+		}
+	}
+	return out
+}
+
+// sousDomaines interroge crt.sh pour un domaine.
+func (s *Scanner) sousDomaines(ctx context.Context, domaine string, stats *Stats) []string {
+	response, err := s.get(ctx, "https://crt.sh/?q=%25."+url.QueryEscape(domaine)+"&output=json")
+	stats.Requests++
+	if err != nil || response.Status != 200 {
+		return nil
+	}
+	return subdomains.Extraire(response.Body, domaine)
 }
 
 func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target string, pathConfig store.Path, stats *Stats) {

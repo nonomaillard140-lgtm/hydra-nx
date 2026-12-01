@@ -87,12 +87,15 @@ func TestFilterFindingsDropsGenericOnChunks(t *testing.T) {
 		{Service: "smtp", Redacted: "DB_PASSWORD=<redacted>"},
 	}}
 	filtered, keep := scan.FilterFindings(mixed, true)
-	if !keep || len(filtered.Findings) != 1 || filtered.Findings[0].Service != "smtp" {
+	if !keep || len(filtered.Findings) != 2 || filtered.Findings[1].Service != "smtp" {
 		t.Fatalf("filtrage incorrect: %+v %v", filtered, keep)
 	}
-	onlyGeneric := extract.Exposure{Vuln: "secret_pattern", Confidence: 60, Findings: []extract.Finding{{Service: "generic", Redacted: "bruit"}}}
-	if _, keep := scan.FilterFindings(onlyGeneric, true); keep {
-		t.Fatal("bruit conservé sur un chunk")
+	onlyGeneric := extract.Exposure{Vuln: "secret_pattern", Confidence: 60, Findings: []extract.Finding{
+		{Service: "generic", Redacted: "bruit"}, {Service: "generic", Redacted: "bruit"},
+		{Service: "generic", Redacted: "bruit"},
+	}}
+	if got, keep := scan.FilterFindings(onlyGeneric, true); !keep || len(got.Findings) != 2 {
+		t.Fatalf("plafond de deux génériques non appliqué: %d", len(got.Findings))
 	}
 	if _, keep := scan.FilterFindings(onlyGeneric, false); !keep {
 		t.Fatal("bruit supprimé hors chunk")

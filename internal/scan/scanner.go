@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"hydra/internal/addons"
@@ -49,6 +50,7 @@ type Scanner struct {
 }
 
 type Stats struct {
+	mu        sync.Mutex
 	Targets   int `json:"targets"`
 	Repos     int `json:"repos"`
 	Files     int `json:"files"`
@@ -58,6 +60,16 @@ type Stats struct {
 	Endpoints int `json:"endpoints"`
 	Errors    int `json:"errors"`
 }
+
+func (s *Stats) IncRequests()  { s.mu.Lock(); s.Requests++; s.mu.Unlock() }
+func (s *Stats) IncErrors()    { s.mu.Lock(); s.Errors++; s.mu.Unlock() }
+func (s *Stats) IncDivergent() { s.mu.Lock(); s.Divergent++; s.mu.Unlock() }
+func (s *Stats) IncRepos()     { s.mu.Lock(); s.Repos++; s.mu.Unlock() }
+func (s *Stats) IncFiles()     { s.mu.Lock(); s.Files++; s.mu.Unlock() }
+func (s *Stats) IncHits(n int) { s.mu.Lock(); s.Hits += n; s.mu.Unlock() }
+
+func (s *Stats) IncEndpoints(n int) { s.mu.Lock(); s.Endpoints += n; s.mu.Unlock() }
+func (s *Stats) SetTargets(n int)   { s.mu.Lock(); s.Targets = n; s.mu.Unlock() }
 
 func NewScanner(st *store.Store, timeout time.Duration, hostLimit int) *Scanner {
 	transport := &http.Transport{
@@ -111,17 +123,43 @@ func (s *Scanner) RunCrack(ctx context.Context, crackID int64) error {
 	if s.store.StringSetting(ctx, "subdomains", "false") == "true" {
 		cibles = s.etendre(ctx, cibles, &stats)
 	}
-	stats.Targets = len(cibles)
-	_ = s.store.SetCrackStatus(ctx, crack.ID, "running", store.MarshalJSON(stats))
+	stats.SetTargets(len(cibles))
+	_ = s.store.SetCrackStatus(ctx, crack.ID, "running", store.MarshalJSON(&stats))
+	paralleles := s.paralleles(ctx)
+	sem := make(chan struct{}, paralleles)
+	var attente sync.WaitGroup
+	var verrou sync.Mutex
 	for _, target := range cibles {
 		if err := ctx.Err(); err != nil {
-			_ = s.store.SetCrackStatus(ctx, crack.ID, "cancelled", store.MarshalJSON(stats))
+			_ = s.store.SetCrackStatus(ctx, crack.ID, "cancelled", store.MarshalJSON(&stats))
+			attente.Wait()
 			return err
 		}
-		s.scanTarget(ctx, crack, target, pathConfig, &stats)
-		_ = s.store.SetCrackStatus(ctx, crack.ID, "running", store.MarshalJSON(stats))
+		attente.Add(1)
+		sem <- struct{}{}
+		go func(cible string) {
+			defer attente.Done()
+			defer func() { <-sem }()
+			s.scanTarget(ctx, crack, cible, pathConfig, &stats)
+			verrou.Lock()
+			_ = s.store.SetCrackStatus(ctx, crack.ID, "running", store.MarshalJSON(&stats))
+			verrou.Unlock()
+		}(target)
 	}
-	return s.store.SetCrackStatus(context.WithoutCancel(ctx), crack.ID, "completed", store.MarshalJSON(stats))
+	attente.Wait()
+	return s.store.SetCrackStatus(context.WithoutCancel(ctx), crack.ID, "completed", store.MarshalJSON(&stats))
+}
+
+// paralleles borne les cibles traitées simultanément dans un scan.
+func (s *Scanner) paralleles(ctx context.Context) int {
+	valeur, _ := strconv.Atoi(s.store.StringSetting(ctx, "target_workers", "4"))
+	if valeur < 1 {
+		valeur = 1
+	}
+	if valeur > 8 {
+		valeur = 8
+	}
+	return valeur
 }
 
 // MaxSousDomaines borne l'ajout total de cibles par scan.
@@ -157,7 +195,7 @@ func (s *Scanner) etendre(ctx context.Context, cibles []string, stats *Stats) []
 // sousDomaines interroge crt.sh pour un domaine.
 func (s *Scanner) sousDomaines(ctx context.Context, domaine string, stats *Stats) []string {
 	response, err := s.getLimite(ctx, "https://crt.sh/?q=%25."+url.QueryEscape(domaine)+"&output=json", 12*1024*1024)
-	stats.Requests++
+	stats.IncRequests()
 	if err != nil || response.Status != 200 {
 		return nil
 	}
@@ -173,7 +211,7 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 	}
 	base, baseline, err := s.baseline(ctx, target)
 	if err != nil {
-		stats.Errors++
+		stats.IncErrors()
 		return
 	}
 	s.jsIntel(ctx, crack, base, target, stats)
@@ -186,13 +224,13 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 	for _, variant := range variants {
 		requestURL, err := joinTargetPath(base, variant)
 		if err != nil {
-			stats.Errors++
+			stats.IncErrors()
 			continue
 		}
 		response, err := s.get(ctx, requestURL)
-		stats.Requests++
+		stats.IncRequests()
 		if err != nil {
-			stats.Errors++
+			stats.IncErrors()
 			continue
 		}
 		responses = append(responses, response)
@@ -200,7 +238,7 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 		if !decision.Divergent {
 			continue
 		}
-		stats.Divergent++
+		stats.IncDivergent()
 		exposure, ok := extract.Detect(pathConfig.Raw, response.Body)
 		if !ok || exposure.Confidence < 55 {
 			continue
@@ -210,10 +248,10 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 		}
 		created, err := s.recordExposure(ctx, crack, target, variant, response, exposure)
 		if err != nil {
-			stats.Errors++
+			stats.IncErrors()
 			continue
 		}
-		stats.Hits += created
+		stats.IncHits(created)
 	}
 	if s.store.StringSetting(ctx, "nvca", "false") == "true" {
 		s.probeNVCA(ctx, crack, base, target, stats)
@@ -497,7 +535,7 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 			return
 		}
 		response, err := s.get(ctx, script)
-		stats.Requests++
+		stats.IncRequests()
 		if err != nil || response.Status != 200 {
 			continue
 		}
@@ -508,30 +546,30 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 		if exposure, ok := extract.Detect(path, response.Body); ok && exposure.Confidence >= 55 {
 			if filtered, keep := FilterFindings(exposure, chunkPath(path)); keep {
 				if created, err := s.recordExposure(ctx, crack, target, path, response, filtered); err == nil {
-					stats.Hits += created
+					stats.IncHits(created)
 				}
 			}
 		}
 		discovered := jsintel.Endpoints(response.Body)
 		endpoints = append(endpoints, discovered...)
-		stats.Endpoints += len(jsintel.Endpoints(response.Body))
+		stats.IncEndpoints(len(jsintel.Endpoints(response.Body)))
 		for _, lib := range jsintel.Libraries(response.Body) {
 			if !lib.Vulnerable {
 				continue
 			}
 			if created, err := s.recordLibrary(ctx, crack, target, path, lib); err == nil {
-				stats.Hits += created
+				stats.IncHits(created)
 			}
 		}
 		for _, mapping := range jsintel.Maps(response.Body, base) {
 			mapped, err := s.get(ctx, mapping)
-			stats.Requests++
+			stats.IncRequests()
 			if err != nil || mapped.Status != 200 {
 				continue
 			}
 			if exposure, ok := extract.Detect(mapping, mapped.Body); ok && exposure.Confidence >= 55 {
 				if created, err := s.recordExposure(ctx, crack, target, mapping, mapped, exposure); err == nil {
-					stats.Hits += created
+					stats.IncHits(created)
 				}
 			}
 		}
@@ -552,7 +590,7 @@ func (s *Scanner) probeNVCA(ctx context.Context, crack store.Crack, base *url.UR
 			continue
 		}
 		response, err := s.get(ctx, requestURL)
-		stats.Requests++
+		stats.IncRequests()
 		if err != nil || response.Status != 200 {
 			continue
 		}
@@ -561,7 +599,7 @@ func (s *Scanner) probeNVCA(ctx context.Context, crack store.Crack, base *url.UR
 			continue
 		}
 		if created, err := s.recordNVCA(ctx, crack, target, chemin, response, indice); err == nil {
-			stats.Hits += created
+			stats.IncHits(created)
 		}
 	}
 }
@@ -608,7 +646,7 @@ func (s *Scanner) probeAJS(ctx context.Context, crack store.Crack, target string
 		SecretHash: s.store.Fingerprint("ajs\x00" + target), Status: "detected",
 		Points: rating.Points, CashScore: rating.Priority})
 	if err == nil {
-		stats.Hits++
+		stats.IncHits(1)
 		if s.OnHit != nil {
 			s.OnHit(hit)
 		}
@@ -623,7 +661,7 @@ func (s *Scanner) probeAJS(ctx context.Context, crack store.Crack, target string
 		}
 		requestPath := fmt.Sprintf("/#inline-%d", index+1)
 		if created, err := s.recordExposure(ctx, crack, target, requestPath, fuzz.Response{Status: 200, Body: body}, exposure); err == nil {
-			stats.Hits += created
+			stats.IncHits(created)
 		}
 	}
 }
@@ -641,16 +679,16 @@ func (s *Scanner) probeUAFR(ctx context.Context, crack store.Crack, base *url.UR
 				continue
 			}
 			response, err := s.get(ctx, requestURL)
-			stats.Requests++
+			stats.IncRequests()
 			if err != nil {
-				stats.Errors++
+				stats.IncErrors()
 				continue
 			}
 			if response.Status != 200 || !uafr.Confirm(response.Body) {
 				continue
 			}
 			if created, err := s.recordUAFR(ctx, crack, target, endpoint, probe.Param, probe.Payload); err == nil {
-				stats.Hits += created
+				stats.IncHits(created)
 			}
 			break
 		}
@@ -734,7 +772,7 @@ func (s *Scanner) listRepo(ctx context.Context, repo ggb.Repo, stats *Stats) (st
 	switch repo.Provider {
 	case "github":
 		response, err := s.get(ctx, githubAPI+"/repos/"+repo.Owner+"/"+repo.Name)
-		stats.Requests++
+		stats.IncRequests()
 		if err != nil || response.Status != 200 {
 			return "", nil, fmt.Errorf("dépôt inaccessible")
 		}
@@ -745,7 +783,7 @@ func (s *Scanner) listRepo(ctx context.Context, repo ggb.Repo, stats *Stats) (st
 			return "", nil, fmt.Errorf("branche par défaut illisible")
 		}
 		arbre, err := s.get(ctx, fmt.Sprintf("%s/repos/%s/%s/git/trees/%s?recursive=1", githubAPI, repo.Owner, repo.Name, url.PathEscape(meta.Branche)))
-		stats.Requests++
+		stats.IncRequests()
 		if err != nil || arbre.Status != 200 {
 			return "", nil, fmt.Errorf("arborescence inaccessible")
 		}
@@ -768,7 +806,7 @@ func (s *Scanner) listRepo(ctx context.Context, repo ggb.Repo, stats *Stats) (st
 	case "gitlab":
 		projet := ggb.Echappe(repo.Owner + "/" + repo.Name)
 		response, err := s.get(ctx, gitlabAPI+"/projects/"+projet)
-		stats.Requests++
+		stats.IncRequests()
 		if err != nil || response.Status != 200 {
 			return "", nil, fmt.Errorf("dépôt inaccessible")
 		}
@@ -779,7 +817,7 @@ func (s *Scanner) listRepo(ctx context.Context, repo ggb.Repo, stats *Stats) (st
 			return "", nil, fmt.Errorf("branche par défaut illisible")
 		}
 		arbre, err := s.get(ctx, gitlabAPI+"/projects/"+projet+"/repository/tree?recursive=true&per_page=100&ref="+url.QueryEscape(meta.Branche))
-		stats.Requests++
+		stats.IncRequests()
 		if err != nil || arbre.Status != 200 {
 			return "", nil, fmt.Errorf("arborescence inaccessible")
 		}
@@ -799,7 +837,7 @@ func (s *Scanner) listRepo(ctx context.Context, repo ggb.Repo, stats *Stats) (st
 		return meta.Branche, ggb.Filtrer(chemins), nil
 	case "bitbucket":
 		response, err := s.get(ctx, bitbucketAPI+"/repositories/"+repo.Owner+"/"+repo.Name)
-		stats.Requests++
+		stats.IncRequests()
 		if err != nil || response.Status != 200 {
 			return "", nil, fmt.Errorf("dépôt inaccessible")
 		}
@@ -815,7 +853,7 @@ func (s *Scanner) listRepo(ctx context.Context, repo ggb.Repo, stats *Stats) (st
 		chemins := make([]string, 0, 64)
 		for page := 0; page < 3 && adresse != ""; page++ {
 			liste, err := s.get(ctx, adresse)
-			stats.Requests++
+			stats.IncRequests()
 			if err != nil || liste.Status != 200 {
 				break
 			}
@@ -850,8 +888,8 @@ func (s *Scanner) scanRepo(ctx context.Context, crack store.Crack, target string
 	if err != nil || len(fichiers) == 0 {
 		return
 	}
-	stats.Repos++
-	stats.Endpoints += len(fichiers)
+	stats.IncRepos()
+	stats.IncEndpoints(len(fichiers))
 	for _, fichier := range fichiers {
 		if ctx.Err() != nil {
 			return
@@ -861,11 +899,11 @@ func (s *Scanner) scanRepo(ctx context.Context, crack store.Crack, target string
 			continue
 		}
 		response, err := s.get(ctx, lien)
-		stats.Requests++
+		stats.IncRequests()
 		if err != nil || response.Status != 200 {
 			continue
 		}
-		stats.Files++
+		stats.IncFiles()
 		exposure, ok := extract.Detect(fichier, response.Body)
 		if !ok || exposure.Confidence < 55 {
 			continue
@@ -876,7 +914,7 @@ func (s *Scanner) scanRepo(ctx context.Context, crack store.Crack, target string
 		}
 		exposure.Vuln = ggbVuln(exposure.Vuln)
 		if created, err := s.recordExposure(ctx, crack, target, fichier, response, exposure); err == nil {
-			stats.Hits += created
+			stats.IncHits(created)
 		}
 	}
 }
@@ -905,12 +943,12 @@ func (s *Scanner) probeR2S(ctx context.Context, crack store.Crack, base *url.URL
 	probeURL := *base
 	probeURL.Path = "/"
 	result, err := r2s.Probe(ctx, s.client, &probeURL)
-	stats.Requests++
+	stats.IncRequests()
 	if err != nil || !result.Vulnerable {
 		return
 	}
 	if created, err := s.recordR2S(ctx, crack, target, result); err == nil {
-		stats.Hits += created
+		stats.IncHits(created)
 	}
 }
 

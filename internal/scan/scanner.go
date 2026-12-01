@@ -938,9 +938,13 @@ func FilterFindings(exposure extract.Exposure, chunk bool) (extract.Exposure, bo
 }
 
 func chunkPath(path string) bool {
-	return strings.Contains(path, "/_next/static/") ||
-		strings.Contains(path, "/static/js/") ||
-		strings.HasSuffix(path, ".min.js")
+	if strings.HasSuffix(path, ".min.js") {
+		return true
+	}
+	if strings.HasSuffix(path, ".js") && strings.Contains(path, "/assets/") {
+		return true
+	}
+	return strings.Contains(path, "/_next/static/") || strings.Contains(path, "/static/js/")
 }
 
 // awsPair recompose la paire AWS dispersée en deux variables distinctes.

@@ -184,12 +184,23 @@ func (s *Scanner) etendre(ctx context.Context, cibles []string, stats *Stats) []
 			if vus[sous] || ajoutes >= MaxSousDomaines {
 				continue
 			}
+			if !resout(ctx, sous) {
+				continue
+			}
 			vus[sous] = true
 			out = append(out, sous)
 			ajoutes++
 		}
 	}
 	return out
+}
+
+// resout vérifie qu'un nom existe avant de lui consacrer un ouvrier.
+func resout(ctx context.Context, hote string) bool {
+	verif, annule := context.WithTimeout(ctx, 2*time.Second)
+	defer annule()
+	_, err := net.DefaultResolver.LookupHost(verif, hote)
+	return err == nil
 }
 
 // sousDomaines interroge crt.sh pour un domaine.

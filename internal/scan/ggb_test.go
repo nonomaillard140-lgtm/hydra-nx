@@ -3,6 +3,7 @@ package scan
 import (
 	"testing"
 
+	"hydra/internal/extract"
 	"hydra/internal/ggb"
 	"hydra/internal/score"
 )
@@ -47,5 +48,23 @@ func TestScoreConserveLePoidsGgb(t *testing.T) {
 	depot := score.Score("ggb-env_exposure", "stripe", 2)
 	if direct != depot {
 		t.Fatalf("poids modifié: %+v contre %+v", direct, depot)
+	}
+}
+
+func TestFiltreDepotPlafonneLesGeneriques(t *testing.T) {
+	exposition := extract.Exposure{Findings: []extract.Finding{
+		{Service: "generic"}, {Service: "generic"}, {Service: "generic"},
+		{Service: "generic"}, {Service: "generic"}, {Service: "stripe"},
+	}}
+	got, keep := filtreDepot("config/app.json", exposition)
+	if !keep || len(got.Findings) != 4 {
+		t.Fatalf("plafond inattendu: %d", len(got.Findings))
+	}
+	if got.Findings[3].Service != "stripe" {
+		t.Fatal("finding typé perdu")
+	}
+	complet, _ := filtreDepot(".env", exposition)
+	if len(complet.Findings) != 6 {
+		t.Fatalf(".env tronqué: %d", len(complet.Findings))
 	}
 }

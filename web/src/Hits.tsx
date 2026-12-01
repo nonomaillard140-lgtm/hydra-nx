@@ -1,21 +1,48 @@
 import { useEffect, useState } from 'react';
-import { Download, Search, Send, ShieldCheck } from 'lucide-react';
+import { Copy, Download, Search, Send, ShieldCheck, X } from 'lucide-react';
 import { api } from './api';
 import type { Hit } from './types';
 import { DataTable, Empty, Field, PageTitle, date } from './ui';
 
 type Addon = { name: string; category: string; description: string };
 
+const statuts = ['detected', 'detected_unvalidated', 'invalid', 'invalid_local', 'valid', 'review', 'rejected', 'plausible'];
+
 export function HitsPage() {
-  const [hits, setHits] = useState<Hit[]>([]); const [target, setTarget] = useState<Hit | null>(null); const [feedback, setFeedback] = useState(''); const [busy, setBusy] = useState(false); const [query, setQuery] = useState(''); const [service, setService] = useState(''); const [status, setStatus] = useState(''); const [error, setError] = useState('');
+  const [hits, setHits] = useState<Hit[]>([]); const [selection, setSelection] = useState<Hit | null>(null); const [envoi, setEnvoi] = useState(false); const [feedback, setFeedback] = useState(''); const [busy, setBusy] = useState(false); const [query, setQuery] = useState(''); const [service, setService] = useState(''); const [status, setStatus] = useState(''); const [error, setError] = useState('');
   const load = async (filters = '') => { try { setHits(await api<Hit[]>(`/api/hits${filters}`)); setError(''); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Chargement impossible'); } };
   useEffect(() => { void load(); }, []);
-  const submit = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); const params = new URLSearchParams(); if (query) params.set('q', query); if (service) params.set('service', service); if (status) params.set('status', status); void load(`?${params}`); };
-  const send = async (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!target) return; const data = new FormData(event.currentTarget); setBusy(true); try { await api(`/api/hits/${target.id}/send`, { method: 'POST', body: JSON.stringify({ to: data.get('to'), host: data.get('host'), port: Number(data.get('port')), username: data.get('username'), from: data.get('from'), subject: data.get('subject'), body: data.get('body') }) }); setFeedback('Message envoyé'); setTarget(null); } catch (reason) { setFeedback(reason instanceof Error ? reason.message : 'Envoi impossible'); } finally { setBusy(false); } };
-  return <section><PageTitle eyebrow="BIBLIOTHÈQUE" title="Expositions rédigées" description="Déduplication par empreinte HMAC et service. Le score est une priorité de remédiation, pas une valeur financière." action={<a className="secondary button-link" href="/api/hits/export.csv"><Download size={16} />Exporter CSV</a>} />
-    <form className="filter-bar" onSubmit={submit}><Field label="Recherche"><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="hôte, chemin, vulnérabilité" /></Field><Field label="Service"><input value={service} onChange={(e) => setService(e.target.value)} placeholder="smtp, aws…" /></Field><Field label="Statut"><select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Tous</option><option value="detected_unvalidated">detected_unvalidated</option></select></Field><button className="primary"><Search size={16} />Filtrer</button></form>
-    {error && <div className="feedback error">{error}</div>}{hits.length === 0 ? <Empty>Aucune preuve ne correspond aux filtres.</Empty> : <DataTable label="Bibliothèque de preuves" headers={['Hôte', 'Chemin', 'Vulnérabilité', 'Service', 'Preuve rédigée', 'Statut', 'Points', 'Priorité', 'Dernier passage', 'Envoi']}>{hits.map((hit) => <tr key={hit.id}><td className="mono">{hit.host}</td><td className="mono">{hit.path}</td><td>{hit.vuln}</td><td><span className="tag">{hit.service}</span></td><td className="mono redacted">{hit.secret_redacted}</td><td>{hit.status}</td><td>{hit.points}</td><td>{hit.cash_score}/100</td><td>{date(hit.last_seen)}</td><td>{hit.smtp_usable ? <button className="icon-button" onClick={() => { setFeedback(''); setTarget(hit); }} aria-label="Envoyer depuis ce hit"><Send size={16} /></button> : '-'}</td></tr>)}</DataTable>}
-    {target && <form className="work-form" onSubmit={send}><h2><Send size={18} />Envoi depuis le hit {target.id}</h2>{feedback && <p className="scope-note">{feedback}</p>}<div className="form-grid two"><Field label="Destinataire"><input name="to" type="email" required /></Field><Field label="Expéditeur" hint="vide = identifiant trouvé"><input name="from" type="email" /></Field></div><div className="form-grid three"><Field label="Hôte SMTP" hint="vide = smtp.domaine"><input name="host" placeholder="smtp.exemple.tld" /></Field><Field label="Port"><input name="port" type="number" min="1" max="65535" defaultValue="587" /></Field><Field label="Utilisateur" hint="vide = identifiant trouvé"><input name="username" /></Field></div><Field label="Sujet"><input name="subject" required maxLength={200} defaultValue="Test HYDRA" /></Field><Field label="Corps"><textarea name="body" required rows={5} defaultValue="Message envoyé depuis un identifiant SMTP découvert." /></Field><div className="button-row"><button className="primary" disabled={busy}><Send size={16} />Envoyer</button><button type="button" className="secondary" onClick={() => setTarget(null)}>Fermer</button></div></form>}
+  const submit = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); const params = new URLSearchParams(); if (query) params.set('q', query); if (service) params.set('service', service); if (status) params.set('status', status); setSelection(null); void load(`?${params}`); };
+  const copier = async () => { if (!selection) return; try { await navigator.clipboard.writeText(`${selection.host}${selection.path} ${selection.secret_redacted}`); setFeedback('Preuve copiée'); } catch { setFeedback('Copie refusée par le navigateur'); } };
+  const send = async (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!selection) return; const data = new FormData(event.currentTarget); setBusy(true); try { await api(`/api/hits/${selection.id}/send`, { method: 'POST', body: JSON.stringify({ to: data.get('to'), host: data.get('host'), port: Number(data.get('port')), username: data.get('username'), from: data.get('from'), subject: data.get('subject'), body: data.get('body') }) }); setFeedback('Message envoyé'); setEnvoi(false); } catch (reason) { setFeedback(reason instanceof Error ? reason.message : 'Envoi impossible'); } finally { setBusy(false); } };
+  const choisir = (hit: Hit) => { setSelection(hit); setEnvoi(false); setFeedback(''); };
+  return <section><PageTitle eyebrow="BIBLIOTHÈQUE" title="Expositions rédigées" description="Déduplication par empreinte et service. Le score est une priorité de remédiation, pas une valeur financière." action={<a className="secondary button-link" href="/api/hits/export.csv"><Download size={16} />Exporter CSV</a>} />
+    <form className="filter-bar" onSubmit={submit}><Field label="Recherche"><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="hôte, chemin, vulnérabilité" /></Field><Field label="Service"><input value={service} onChange={(e) => setService(e.target.value)} placeholder="smtp, aws…" /></Field><Field label="Statut"><select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Tous</option>{statuts.map((valeur) => <option key={valeur} value={valeur}>{valeur}</option>)}</select></Field><button className="primary"><Search size={16} />Filtrer</button></form>
+    {error && <div className="feedback error">{error}</div>}
+    <div className="hits-layout">
+      <div>{hits.length === 0 ? <Empty>Aucune preuve ne correspond aux filtres.</Empty> : <DataTable label="Bibliothèque de preuves" headers={['Service', 'Cible', 'Vulnérabilité', 'Points', 'Statut', 'Dernier passage']}>{hits.map((hit) => <tr key={hit.id} className={`hit-row${selection?.id === hit.id ? ' selected' : ''}`} onClick={() => choisir(hit)}><td><span className="tag">{hit.service}</span></td><td className="mono truncate">{hit.host}{hit.path}</td><td>{hit.vuln}</td><td>{hit.points}</td><td>{hit.status}</td><td>{date(hit.last_seen)}</td></tr>)}</DataTable>}</div>
+      <aside className="detail-panel" aria-live="polite">
+        {!selection ? <p className="detail-empty">Sélectionne une preuve pour ouvrir son dossier.</p> : <>
+          <h2>Dossier {selection.id}</h2>
+          <dl className="detail-list">
+            <div><dt>Service</dt><dd><span className="tag">{selection.service}</span></dd></div>
+            <div><dt>URL</dt><dd className="mono">{selection.host}{selection.path}</dd></div>
+            <div><dt>Vulnérabilité</dt><dd>{selection.vuln}</dd></div>
+            <div><dt>Preuve</dt><dd className="mono redacted">{selection.secret_redacted}</dd></div>
+            <div><dt>Statut</dt><dd>{selection.status}</dd></div>
+            <div><dt>Points</dt><dd>{selection.points} · priorité {selection.cash_score}/100</dd></div>
+            <div><dt>Dernier passage</dt><dd>{date(selection.last_seen)}</dd></div>
+          </dl>
+          {feedback && <p className="detail-note">{feedback}</p>}
+          <div className="button-row">
+            {selection.smtp_usable && <button className="primary" onClick={() => setEnvoi(true)}><Send size={16} />Renvoyer</button>}
+            <button className="secondary" onClick={() => void copier()}><Copy size={16} />Copier</button>
+            <button className="icon-button" onClick={() => { setSelection(null); setEnvoi(false); setFeedback(''); }} aria-label="Fermer le dossier"><X size={16} /></button>
+          </div>
+        </>}
+      </aside>
+    </div>
+    {envoi && selection && <form className="work-form" onSubmit={send}><h2><Send size={18} />Envoi depuis le hit {selection.id}</h2><div className="form-grid two"><Field label="Destinataire"><input name="to" type="email" required /></Field><Field label="Expéditeur" hint="vide = identifiant trouvé"><input name="from" type="email" /></Field></div><div className="form-grid three"><Field label="Hôte SMTP" hint="vide = smtp.domaine"><input name="host" placeholder="smtp.exemple.tld" /></Field><Field label="Port"><input name="port" type="number" min="1" max="65535" defaultValue="587" /></Field><Field label="Utilisateur" hint="vide = identifiant trouvé"><input name="username" /></Field></div><Field label="Sujet"><input name="subject" required maxLength={200} defaultValue="Test HYDRA" /></Field><Field label="Corps"><textarea name="body" required rows={5} defaultValue="Message envoyé depuis un identifiant SMTP découvert." /></Field><div className="button-row"><button className="primary" disabled={busy}><Send size={16} />Envoyer</button><button type="button" className="secondary" onClick={() => setEnvoi(false)}>Fermer</button></div></form>}
   </section>;
 }
 

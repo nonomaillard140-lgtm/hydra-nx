@@ -45,7 +45,7 @@ func Compare(baseline, candidate Response) Decision {
 	if candidate.Status != 200 {
 		return Decision{Reason: "statut non exposé"}
 	}
-	if baseline.Status != 403 && baseline.Status != 404 {
+	if baseline.Status != 403 && baseline.Status != 404 && baseline.Status != 200 {
 		return Decision{Reason: "référence non concluante"}
 	}
 	if base.Hash == probe.Hash {

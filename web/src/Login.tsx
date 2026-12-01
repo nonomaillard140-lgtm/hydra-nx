@@ -18,8 +18,9 @@ export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
   };
   return <main className="login-shell">
     <section className="login-manifesto">
-      <div className="brand-large"><Radar size={34} aria-hidden="true" /> HYDRA</div>
+      <div className="brand-large"><span className="monogram"><Radar size={28} aria-hidden="true" /></span> HYDRA</div>
       <div className="login-copy"><div className="eyebrow">SURFACE / CONTRÔLE / REMÉDIATION</div><h1>Voir ce qui est exposé.<br /><span>Sans diffuser les secrets.</span></h1><p>Un poste de contrôle dense pour vos actifs autorisés. Chaque preuve est rédigée avant stockage.</p></div>
+      <div className="manifesto-foot"><span>Console privée</span><span>Corpus 2026.11</span></div>
       <div className="login-principles"><span><ShieldCheck size={16} /> Périmètre confirmé</span><span><KeyRound size={16} /> Argon2id + TOTP</span></div>
     </section>
     <section className="login-panel">

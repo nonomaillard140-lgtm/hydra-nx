@@ -413,3 +413,14 @@ tbody tr:hover { background: #d4af3709; }
 .priority-bar span { display: block; height: 4px; background: linear-gradient(90deg, #8a6f1f, #e8c86a); }
 @media (max-width: 900px) { .hero-band { grid-template-columns: 1fr 1fr; } .hero-band .button-link { justify-self: start; } }
 @media (max-width: 640px) { .hero-band { grid-template-columns: 1fr; } }
+
+/* Écran d'accès */
+.monogram { display: inline-flex; align-items: center; justify-content: center; width: 54px; height: 54px; border: 1px solid #6a5622; background: linear-gradient(160deg, #d4af3720, transparent 70%); color: var(--accent); box-shadow: 0 0 0 6px #d4af3708; }
+.brand-large { letter-spacing: .26em; }
+.login-copy h1 { font-weight: 600; }
+.login-manifesto { position: relative; }
+.login-manifesto::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, #6a5622, transparent); }
+.manifesto-foot { display: flex; gap: 18px; color: #6f6a5f; font-size: .6rem; letter-spacing: .16em; text-transform: uppercase; }
+.login-principles span { border: 1px solid #262b35; padding: 8px 12px; }
+.login-form { border-top: 2px solid #6a5622; padding-top: 24px; }
+.login-panel { background: radial-gradient(38rem 26rem at 70% 0, #d4af370a, transparent 65%), #080b11; }

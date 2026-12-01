@@ -27,6 +27,7 @@ import (
 	"hydra/internal/mailguncheck"
 	"hydra/internal/mailjetcheck"
 	"hydra/internal/mandrillcheck"
+	"hydra/internal/nvca"
 	"hydra/internal/postmarkcheck"
 	"hydra/internal/r2s"
 	"hydra/internal/score"
@@ -159,6 +160,9 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 			continue
 		}
 		stats.Hits += created
+	}
+	if s.store.StringSetting(ctx, "nvca", "false") == "true" {
+		s.probeNVCA(ctx, crack, base, target, stats)
 	}
 }
 
@@ -461,6 +465,61 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 	if len(endpoints) > 0 && s.store.StringSetting(ctx, "uafr", "false") == "true" {
 		s.probeUAFR(ctx, crack, base, target, endpoints, stats)
 	}
+}
+
+// probeNVCA cherche les fichiers de configuration de framework exposés en clair.
+func (s *Scanner) probeNVCA(ctx context.Context, crack store.Crack, base *url.URL, target string, stats *Stats) {
+	for _, chemin := range nvca.Candidats {
+		if ctx.Err() != nil {
+			return
+		}
+		requestURL, err := joinTargetPath(base, chemin)
+		if err != nil {
+			continue
+		}
+		response, err := s.get(ctx, requestURL)
+		stats.Requests++
+		if err != nil || response.Status != 200 {
+			continue
+		}
+		indice, ok := nvca.Parse(chemin, response.Body)
+		if !ok {
+			continue
+		}
+		if created, err := s.recordNVCA(ctx, crack, target, chemin, response, indice); err == nil {
+			stats.Hits += created
+		}
+	}
+}
+
+// recordNVCA conserve la configuration exposée puis ses secrets éventuels.
+func (s *Scanner) recordNVCA(ctx context.Context, crack store.Crack, host, chemin string, response fuzz.Response, indice nvca.Indice) (int, error) {
+	preuve := "configuration " + indice.Framework + " exposée"
+	if len(indice.Variables) > 0 {
+		preuve += " · variables: " + strings.Join(indice.Variables, ",")
+	}
+	if len(indice.Identifiants) > 0 {
+		preuve += " · identifiants: " + strings.Join(indice.Identifiants, ",")
+	}
+	rating := score.Score("nvca-config-access", indice.Framework, 1)
+	hit, err := s.store.UpsertHit(ctx, store.Hit{CrackID: crack.ID, UserID: crack.UserID, Host: host, Path: chemin,
+		Vuln: "nvca-config-access", Service: indice.Framework, SecretRedacted: preuve,
+		SecretHash: s.store.Fingerprint("nvca\x00" + host + "\x00" + chemin), Status: "detected",
+		Points: rating.Points, CashScore: rating.Priority})
+	if err != nil {
+		return 0, err
+	}
+	created := 1
+	if s.OnHit != nil {
+		s.OnHit(hit)
+	}
+	if exposure, ok := extract.Detect(chemin, response.Body); ok && exposure.Confidence >= 55 {
+		exposure.Vuln = "nvca-secret"
+		if extra, err := s.recordExposure(ctx, crack, host, chemin, response, exposure); err == nil {
+			created += extra
+		}
+	}
+	return created, nil
 }
 
 // probeAJS signale une application AngularJS et analyse ses blocs en ligne.

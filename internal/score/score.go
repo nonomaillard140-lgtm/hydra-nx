@@ -21,6 +21,10 @@ func Score(vuln, service string, findings int) Result {
 		points = 25
 	case "uafr-file-read":
 		points = 70
+	case "nvca-config-access":
+		points = 30
+	case "nvca-secret":
+		points = 65
 	case "ajs-angularjs":
 		points = 35
 	}

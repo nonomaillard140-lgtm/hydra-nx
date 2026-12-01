@@ -453,3 +453,9 @@ tbody tr:hover { background: #d4af3709; }
 .flag-grid legend { padding: 0 8px; color: var(--accent-soft); font-size: .64rem; letter-spacing: .18em; text-transform: uppercase; }
 .split-band { border-left: 2px solid #6a5622; padding-left: 18px; background: linear-gradient(90deg, #d4af3708, transparent 70%); }
 @media (max-width: 640px) { .flag-grid { grid-template-columns: 1fr; } }
+
+/* Diffusion */
+.send-band { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-bottom: 22px; border: 1px solid #262b35; background: #1e232c; }
+.send-band > div { background: #0d1119; padding: 14px 16px; }
+.send-band strong { display: block; margin-top: 6px; color: var(--accent-soft); font-size: .95rem; font-weight: 500; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .send-band { grid-template-columns: 1fr; } }

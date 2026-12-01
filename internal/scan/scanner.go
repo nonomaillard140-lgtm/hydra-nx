@@ -490,6 +490,26 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 				if result, err := aicheck.ValidateAnthropic(ctx, finding.Value); err == nil {
 					liveChecks["anthropic"] = result
 				}
+			case strings.EqualFold(finding.Service, "gemini"):
+				if result, err := aicheck.ValidateGemini(ctx, finding.Value); err == nil {
+					liveChecks["gemini"] = result
+				}
+			case strings.EqualFold(finding.Service, "xai"):
+				if result, err := aicheck.ValidateXAI(ctx, finding.Value); err == nil {
+					liveChecks["xai"] = result
+				}
+			case strings.EqualFold(finding.Service, "mistral"):
+				if result, err := aicheck.ValidateMistral(ctx, finding.Value); err == nil {
+					liveChecks["mistral"] = result
+				}
+			case strings.EqualFold(finding.Service, "groq"):
+				if result, err := aicheck.ValidateGroq(ctx, finding.Value); err == nil {
+					liveChecks["groq"] = result
+				}
+			case strings.EqualFold(finding.Service, "openrouter"):
+				if result, err := aicheck.ValidateOpenRouter(ctx, finding.Value); err == nil {
+					liveChecks["openrouter"] = result
+				}
 			}
 		}
 	}

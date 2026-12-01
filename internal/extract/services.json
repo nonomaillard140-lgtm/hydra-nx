@@ -14,6 +14,11 @@
   {"name":"discord","pattern":"(?i)(DISCORD)"},
   {"name":"openai","pattern":"(?i)(OPENAI|^sk-proj-)"},
   {"name":"anthropic","pattern":"(?i)(ANTHROPIC|^sk-ant-)"},
+  {"name":"gemini","pattern":"(?i)(GEMINI|GOOGLE_API|^AIza)"},
+  {"name":"xai","pattern":"(?i)(XAI|GROK|^xai-)"},
+  {"name":"mistral","pattern":"(?i)(MISTRAL)"},
+  {"name":"groq","pattern":"(?i)(GROQ|^gsk_)"},
+  {"name":"openrouter","pattern":"(?i)(OPENROUTER|^sk-or-)"},
   {"name":"database","pattern":"(?i)(DB_PASSWORD|DATABASE_URL|MYSQL|POSTGRES|MONGODB)"},
   {"name":"smtp","pattern":"(?i)(MAIL_HOST|MAIL_USERNAME|MAIL_PASSWORD|SMTP_)"},
   {"name":"generic","pattern":"(?i)(PASSWORD|PASSWD|SECRET|TOKEN|API[_-]?KEY|PRIVATE[_-]?KEY)"}

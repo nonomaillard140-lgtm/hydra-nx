@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -15,6 +16,11 @@ import (
 // Endpoints restent variables pour permettre les tests hors ligne.
 var OpenAIEndpoint = "https://api.openai.com"
 var AnthropicEndpoint = "https://api.anthropic.com"
+var GeminiEndpoint = "https://generativelanguage.googleapis.com"
+var XAIEndpoint = "https://api.x.ai"
+var MistralEndpoint = "https://api.mistral.ai"
+var GroqEndpoint = "https://api.groq.com"
+var OpenRouterEndpoint = "https://openrouter.ai/api"
 
 var client = &http.Client{Timeout: 8 * time.Second}
 
@@ -101,4 +107,39 @@ func ValidateAnthropic(ctx context.Context, key string) (addons.Result, error) {
 	return validate(ctx, "Anthropic", AnthropicEndpoint, "/v1/models", key, "sk-ant-",
 		map[string]string{"x-api-key": strings.TrimSpace(key), "anthropic-version": "2023-06-01"},
 		"Révoquer la clé, vérifier la consommation et les espaces de travail")
+}
+
+// ValidateGemini interroge la liste des modèles, la clé passant en paramètre.
+func ValidateGemini(ctx context.Context, key string) (addons.Result, error) {
+	propre := strings.TrimSpace(key)
+	return validate(ctx, "Gemini", GeminiEndpoint, "/v1beta/models?key="+url.QueryEscape(propre), propre, "AIza", nil,
+		"Révoquer la clé, vérifier la facturation et les quotas du projet")
+}
+
+// ValidateXAI liste les modèles accessibles.
+func ValidateXAI(ctx context.Context, key string) (addons.Result, error) {
+	return validate(ctx, "xAI", XAIEndpoint, "/v1/models", key, "xai-",
+		map[string]string{"Authorization": "Bearer " + strings.TrimSpace(key)},
+		"Révoquer la clé, vérifier la consommation")
+}
+
+// ValidateMistral liste les modèles accessibles.
+func ValidateMistral(ctx context.Context, key string) (addons.Result, error) {
+	return validate(ctx, "Mistral", MistralEndpoint, "/v1/models", key, "",
+		map[string]string{"Authorization": "Bearer " + strings.TrimSpace(key)},
+		"Révoquer la clé, vérifier la consommation")
+}
+
+// ValidateGroq liste les modèles accessibles.
+func ValidateGroq(ctx context.Context, key string) (addons.Result, error) {
+	return validate(ctx, "Groq", GroqEndpoint, "/openai/v1/models", key, "gsk_",
+		map[string]string{"Authorization": "Bearer " + strings.TrimSpace(key)},
+		"Révoquer la clé, vérifier la consommation")
+}
+
+// ValidateOpenRouter interroge la clé elle-même, la liste des modèles étant publique.
+func ValidateOpenRouter(ctx context.Context, key string) (addons.Result, error) {
+	return validate(ctx, "OpenRouter", OpenRouterEndpoint, "/v1/key", key, "sk-or-",
+		map[string]string{"Authorization": "Bearer " + strings.TrimSpace(key)},
+		"Révoquer la clé, vérifier le crédit et les clés filles")
 }

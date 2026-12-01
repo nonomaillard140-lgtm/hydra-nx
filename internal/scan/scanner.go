@@ -71,7 +71,9 @@ func NewScanner(st *store.Store, timeout time.Duration, hostLimit int) *Scanner 
 		if len(via) >= 3 {
 			return errors.New("trop de redirections")
 		}
-		if !strings.EqualFold(req.URL.Hostname(), via[0].URL.Hostname()) {
+		premier := strings.ToLower(via[0].URL.Hostname())
+		suivant := strings.ToLower(req.URL.Hostname())
+		if !strings.EqualFold(suivant, premier) && !strings.HasSuffix(suivant, "."+premier) && !strings.HasSuffix(premier, "."+suivant) {
 			return errors.New("redirection hors de la cible autorisée refusée")
 		}
 		return nil
@@ -148,7 +150,7 @@ func (s *Scanner) etendre(ctx context.Context, cibles []string, stats *Stats) []
 
 // sousDomaines interroge crt.sh pour un domaine.
 func (s *Scanner) sousDomaines(ctx context.Context, domaine string, stats *Stats) []string {
-	response, err := s.get(ctx, "https://crt.sh/?q=%25."+url.QueryEscape(domaine)+"&output=json")
+	response, err := s.getLimite(ctx, "https://crt.sh/?q=%25."+url.QueryEscape(domaine)+"&output=json", 12*1024*1024)
 	stats.Requests++
 	if err != nil || response.Status != 200 {
 		return nil
@@ -283,6 +285,10 @@ func (s *Scanner) baseline(ctx context.Context, target string) (*url.URL, fuzz.R
 }
 
 func (s *Scanner) get(ctx context.Context, requestURL string) (fuzz.Response, error) {
+	return s.getLimite(ctx, requestURL, 2*1024*1024)
+}
+
+func (s *Scanner) getLimite(ctx context.Context, requestURL string, limite int64) (fuzz.Response, error) {
 	parsed, err := url.Parse(requestURL)
 	if err != nil {
 		return fuzz.Response{}, err
@@ -313,7 +319,7 @@ func (s *Scanner) get(ctx context.Context, requestURL string) (fuzz.Response, er
 			lastErr = err
 			break
 		}
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, limite))
 		resp.Body.Close()
 		if readErr != nil {
 			return fuzz.Response{}, readErr

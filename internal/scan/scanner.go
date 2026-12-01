@@ -255,6 +255,8 @@ func joinTargetPath(base *url.URL, variant string) (string, error) {
 
 func (s *Scanner) baseline(ctx context.Context, target string) (*url.URL, fuzz.Response, error) {
 	var lastErr error
+	var secours *url.URL
+	var secoursReponse fuzz.Response
 	for _, scheme := range []string{"https", "http"} {
 		base := &url.URL{Scheme: scheme, Host: target}
 		baselineURL, err := joinTargetPath(base, fmt.Sprintf("/.hydra-absent-%d", time.Now().UnixNano()))
@@ -269,7 +271,13 @@ func (s *Scanner) baseline(ctx context.Context, target string) (*url.URL, fuzz.R
 		if response.Status == 403 || response.Status == 404 {
 			return base, response, nil
 		}
+		if secours == nil {
+			secours, secoursReponse = base, response
+		}
 		lastErr = fmt.Errorf("référence HTTP %d non concluante", response.Status)
+	}
+	if secours != nil {
+		return secours, secoursReponse, nil
 	}
 	return nil, fuzz.Response{}, lastErr
 }

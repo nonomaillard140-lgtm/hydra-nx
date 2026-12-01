@@ -15,7 +15,34 @@ import (
 var publicTemplate = template.Must(template.New("public").Parse(`<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.Title}} — HYDRA</title><style>
-:root{color-scheme:dark;--bg:#050810;--panel:#0c1220;--line:#263019;--text:#edf0df;--muted:#aab19c;--accent:#ffee20}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}header,main,footer{max-width:1180px;margin:auto;padding:24px}header{border-bottom:1px solid var(--line);display:flex;gap:24px;align-items:center;flex-wrap:wrap}strong.brand{color:var(--accent);letter-spacing:.18em}nav{display:flex;gap:16px;flex-wrap:wrap}a{color:var(--accent);text-underline-offset:4px}a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}h1{font-size:clamp(1.7rem,4vw,3rem);line-height:1.15}h2{font-size:1rem;text-transform:uppercase;letter-spacing:.12em}p{max-width:72ch;color:var(--muted)}table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;border-bottom:1px solid var(--line);padding:10px;vertical-align:top}th{color:var(--accent);text-transform:uppercase;font-size:.75rem;letter-spacing:.08em}.notice{border:1px solid var(--line);padding:16px;background:var(--panel)}code,.data{font-variant-numeric:tabular-nums}.wrap{overflow-x:auto}footer{color:var(--muted);border-top:1px solid var(--line);font-size:.85rem}form{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 20px}input,select{background:var(--panel);color:var(--text);border:1px solid var(--line);padding:10px;min-height:44px;font:inherit}input:focus,select:focus{outline:2px solid var(--accent)}.button{display:inline-block;border:1px solid var(--accent);padding:8px 12px;min-height:44px}@media(max-width:600px){header,main,footer{padding:16px}th,td{padding:8px}.hide-mobile{display:none}}
+:root{color-scheme:dark;--bg:#07090e;--panel:#0d1119;--line:#2a2418;--line-soft:#1e232c;--text:#f3ede1;--muted:#9c968a;--accent:#d4af37;--accent-soft:#efd48b}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(50rem 30rem at 80% -10%,#d4af3712,transparent 60%),var(--bg);color:var(--text);font:16px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}
+header,main,footer{max-width:1180px;margin:auto;padding:24px}
+header{border-bottom:1px solid var(--line);display:flex;gap:26px;align-items:center;flex-wrap:wrap;box-shadow:0 1px 0 #d4af3720}
+strong.brand{display:inline-flex;align-items:center;gap:10px;color:var(--accent-soft);letter-spacing:.22em;font-weight:800}
+strong.brand::before{content:'';width:10px;height:10px;background:linear-gradient(180deg,#f0d78a,#b8912a);box-shadow:0 0 12px #d4af3766}
+nav{display:flex;gap:18px;flex-wrap:wrap}
+a{color:var(--accent-soft);text-underline-offset:4px}
+a:hover{color:var(--accent)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+h1{font-size:clamp(1.9rem,4.4vw,3.4rem);line-height:1.08;letter-spacing:-.04em;font-weight:600}
+h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.18em;color:var(--accent-soft);margin-top:36px}
+p{max-width:72ch;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:.86rem}
+th,td{text-align:left;border-bottom:1px solid var(--line-soft);padding:10px;vertical-align:top}
+th{color:var(--accent);text-transform:uppercase;font-size:.66rem;letter-spacing:.14em;border-bottom-color:var(--line)}
+tbody tr:hover{background:#d4af3708}
+.notice{border:1px solid var(--line);border-left:2px solid var(--accent);padding:16px;background:linear-gradient(120deg,#d4af3710,transparent 60%),var(--panel)}
+code,.data{font-variant-numeric:tabular-nums;color:var(--accent-soft)}
+.wrap{overflow-x:auto;border-top:1px solid var(--line-soft)}
+footer{color:var(--muted);border-top:1px solid var(--line);font-size:.78rem}
+form{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 20px}
+input,select{background:#0a0d14;color:var(--text);border:1px solid var(--line-soft);padding:10px;min-height:44px;font:inherit}
+input:focus,select:focus{outline:2px solid var(--accent);border-color:var(--accent)}
+.button{display:inline-block;border:1px solid #e6c465;background:linear-gradient(180deg,#e8c86a,#c19a2b);color:#12100a;font-weight:700;padding:8px 14px;min-height:44px;text-decoration:none}
+.button:hover{background:linear-gradient(180deg,#f3d884,#d0a733);color:#12100a}
+@media(max-width:600px){header,main,footer{padding:16px}th,td{padding:8px}.hide-mobile{display:none}}
 </style></head><body><header><strong class="brand">HYDRA</strong><nav><a href="/">Accueil</a><a href="/lists">Téléchargements</a><a href="/pricing">Tarifs</a><a href="/status">Statut</a><a href="/legal">Mentions</a><a href="/login">Connexion</a></nav></header><main>{{.Body}}</main><footer>Analyse défensive sur actifs possédés ou explicitement autorisés. Preuves systématiquement rédigées.</footer></body></html>`))
 
 type publicPage struct {

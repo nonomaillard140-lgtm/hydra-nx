@@ -10,7 +10,7 @@ type Result struct {
 // Score mesure la gravité et la priorité de remédiation, jamais une valeur monétaire.
 func Score(vuln, service string, findings int) Result {
 	points := 10
-	switch strings.ToLower(vuln) {
+	switch strings.TrimPrefix(strings.ToLower(vuln), "ggb-") {
 	case "r2s-cve-2025-55182", "rce_confirmed":
 		points = 95
 	case "env_exposure", "wp_config_exposure", "git_exposed":

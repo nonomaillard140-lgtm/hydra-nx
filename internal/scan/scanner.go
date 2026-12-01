@@ -46,6 +46,8 @@ type Scanner struct {
 
 type Stats struct {
 	Targets   int `json:"targets"`
+	Repos     int `json:"repos"`
+	Files     int `json:"files"`
 	Requests  int `json:"requests"`
 	Divergent int `json:"divergent"`
 	Hits      int `json:"hits"`
@@ -556,6 +558,15 @@ func rawURL(repo ggb.Repo, branche, chemin string) (string, error) {
 	return "", fmt.Errorf("fournisseur de dépôt non pris en charge: %s", repo.Provider)
 }
 
+// ggbVuln marque une exposition repérée dans un dépôt, pour la distinguer
+// d'une exposition servie directement par le site.
+func ggbVuln(vuln string) string {
+	if vuln == "" {
+		return "ggb-exposure"
+	}
+	return "ggb-" + vuln
+}
+
 // listRepo renvoie la branche par défaut et les fichiers de configuration.
 func (s *Scanner) listRepo(ctx context.Context, repo ggb.Repo, stats *Stats) (string, []string, error) {
 	switch repo.Provider {
@@ -634,6 +645,7 @@ func (s *Scanner) scanRepo(ctx context.Context, crack store.Crack, target string
 	if err != nil || len(fichiers) == 0 {
 		return
 	}
+	stats.Repos++
 	stats.Endpoints += len(fichiers)
 	for _, fichier := range fichiers {
 		if ctx.Err() != nil {
@@ -648,10 +660,12 @@ func (s *Scanner) scanRepo(ctx context.Context, crack store.Crack, target string
 		if err != nil || response.Status != 200 {
 			continue
 		}
+		stats.Files++
 		exposure, ok := extract.Detect(fichier, response.Body)
 		if !ok || exposure.Confidence < 55 {
 			continue
 		}
+		exposure.Vuln = ggbVuln(exposure.Vuln)
 		if created, err := s.recordExposure(ctx, crack, target, fichier, response, exposure); err == nil {
 			stats.Hits += created
 		}

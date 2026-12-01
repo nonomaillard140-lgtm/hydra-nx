@@ -44,3 +44,17 @@ func TestFiltrerPlafonne(t *testing.T) {
 		t.Fatalf("plafond non respecté: %d", len(got))
 	}
 }
+
+func TestFiltrerExclutLesVerrous(t *testing.T) {
+	got := Filtrer([]string{"package-lock.json", "yarn.lock", "app.min.js", ".env"})
+	if len(got) != 1 || got[0] != ".env" {
+		t.Fatalf("verrous conservés: %v", got)
+	}
+}
+
+func TestFiltrerPrioriseLesEnv(t *testing.T) {
+	got := Filtrer([]string{"config/app.json", "docker-compose.yml", "src/.env.local"})
+	if len(got) == 0 || got[0] != "src/.env.local" {
+		t.Fatalf("priorité inattendue: %v", got)
+	}
+}

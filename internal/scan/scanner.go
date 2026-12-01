@@ -924,9 +924,13 @@ func FilterFindings(exposure extract.Exposure, chunk bool) (extract.Exposure, bo
 		return exposure, true
 	}
 	kept := make([]extract.Finding, 0, len(exposure.Findings))
+	generiques := 0
 	for _, finding := range exposure.Findings {
 		if finding.Service == "" || finding.Service == "generic" {
-			continue
+			if generiques >= 2 {
+				continue
+			}
+			generiques++
 		}
 		kept = append(kept, finding)
 	}

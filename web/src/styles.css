@@ -424,3 +424,15 @@ tbody tr:hover { background: #d4af3709; }
 .login-principles span { border: 1px solid #262b35; padding: 8px 12px; }
 .login-form { border-top: 2px solid #6a5622; padding-top: 24px; }
 .login-panel { background: radial-gradient(38rem 26rem at 70% 0, #d4af370a, transparent 65%), #080b11; }
+
+/* Bandeau de scans et pastilles d'activité */
+.scan-band { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-bottom: 22px; border: 1px solid #262b35; background: #1e232c; }
+.scan-band > div { background: #0d1119; padding: 14px 16px; }
+.scan-band strong { display: block; margin-top: 6px; color: var(--accent-soft); font-size: 1.55rem; font-weight: 450; font-variant-numeric: tabular-nums; }
+.chip { display: inline-block; margin: 0 5px 4px 0; border: 1px solid #262b35; padding: 2px 7px; color: var(--muted); font-size: .64rem; }
+.chip.hit { color: var(--accent-soft); border-color: #4a3f26; }
+.chip.err { color: var(--danger); border-color: #5a2f2a; }
+.state { border: 1px solid #262b35; padding: 2px 8px; }
+.state.completed, .state.detected, .state.sent { border-color: #33402c; }
+.state.failed, .state.cancelled { border-color: #5a2f2a; }
+@media (max-width: 640px) { .scan-band { grid-template-columns: 1fr; } }

@@ -89,6 +89,54 @@ func (s *Store) RecordHitCheck(ctx context.Context, hitID int64, addon, resultJS
 	return err
 }
 
+// DeleteHit retire une exposition et délie l'historique d'envoi.
+func (s *Store) DeleteHit(ctx context.Context, id, userID int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var existe int
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(1) FROM hits WHERE id=? AND (?=0 OR user_id=?)", id, userID, userID).Scan(&existe); err != nil {
+		return err
+	}
+	if existe == 0 {
+		return ErrNotFound
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE sends SET hit_id=NULL WHERE hit_id=?", id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE mailers SET hit_id=NULL WHERE hit_id=?", id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM hits WHERE id=?", id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ClearHits vide la bibliothèque de preuves de l'utilisateur (tous si userID vaut 0).
+func (s *Store) ClearHits(ctx context.Context, userID int64) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	const portee = "(?=0 OR user_id=?)"
+	if _, err := tx.ExecContext(ctx, "UPDATE sends SET hit_id=NULL WHERE hit_id IN (SELECT id FROM hits WHERE "+portee+")", userID, userID); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE mailers SET hit_id=NULL WHERE hit_id IN (SELECT id FROM hits WHERE "+portee+")", userID, userID); err != nil {
+		return 0, err
+	}
+	result, err := tx.ExecContext(ctx, "DELETE FROM hits WHERE "+portee, userID, userID)
+	if err != nil {
+		return 0, err
+	}
+	count, _ := result.RowsAffected()
+	return count, tx.Commit()
+}
+
 func (s *Store) ExportHitsCSV(ctx context.Context, userID int64, output io.Writer) error {
 	hits, err := s.Hits(ctx, userID, "", "", "", 1000)
 	if err != nil {

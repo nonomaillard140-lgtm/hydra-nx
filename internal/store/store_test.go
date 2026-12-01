@@ -241,3 +241,72 @@ func TestClearScansKeepsActive(t *testing.T) {
 		t.Fatalf("hits résiduels: %d %v", len(hits), err)
 	}
 }
+
+func TestDeleteHitDetacheLesEnvois(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+	user := adminUser(t, st)
+	list, err := st.CreateList(ctx, user.ID, "production", "L7", []string{"a.example.com"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := st.CreatePath(ctx, user.ID, "/.env", []string{"/.env"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	crack, err := st.CreateCrack(ctx, user.ID, list.ID, path.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hit, err := st.UpsertHit(ctx, store.Hit{CrackID: crack.ID, UserID: user.ID, Host: "a.example.com", Path: "/.env", Vuln: "env_exposure", Service: "database", SecretRedacted: "DB_PASSWORD=<redacted>", SecretHash: st.Fingerprint("suppression"), Status: "detected_unvalidated"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordSend(ctx, store.Send{HitID: hit.ID, UserID: user.ID, Transport: "smtp", From: "a@example.com", To: "b@example.com", Subject: "test", Status: "sent"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteHit(ctx, hit.ID, 0); err != nil {
+		t.Fatalf("suppression: %v", err)
+	}
+	if _, err := st.HitByID(ctx, hit.ID, 0); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("hit encore présent: %v", err)
+	}
+	sends, err := st.Sends(ctx, user.ID)
+	if err != nil || len(sends) != 1 || sends[0].HitID != 0 {
+		t.Fatalf("historique d'envoi altéré: %+v %v", sends, err)
+	}
+	if err := st.DeleteHit(ctx, hit.ID, 0); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("suppression d'un hit absent acceptée")
+	}
+}
+
+func TestClearHitsPurgeLaBibliotheque(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+	user := adminUser(t, st)
+	list, err := st.CreateList(ctx, user.ID, "production", "L7", []string{"a.example.com"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := st.CreatePath(ctx, user.ID, "/.env", []string{"/.env"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	crack, err := st.CreateCrack(ctx, user.ID, list.ID, path.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertHit(ctx, store.Hit{CrackID: crack.ID, UserID: user.ID, Host: "a.example.com", Path: "/.env", Vuln: "env_exposure", Service: "database", SecretRedacted: "DB_PASSWORD=<redacted>", SecretHash: st.Fingerprint("purge-hits"), Status: "detected_unvalidated"}); err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := st.ClearHits(ctx, 0)
+	if err != nil || deleted != 1 {
+		t.Fatalf("purge: %d %v", deleted, err)
+	}
+	if hits, err := st.Hits(ctx, 0, "", "", "", 10); err != nil || len(hits) != 0 {
+		t.Fatalf("hits résiduels: %d %v", len(hits), err)
+	}
+	if cracks, err := st.Cracks(ctx, user.ID, 10); err != nil || len(cracks) != 1 {
+		t.Fatalf("les scans doivent survivre à la purge des hits: %d %v", len(cracks), err)
+	}
+}

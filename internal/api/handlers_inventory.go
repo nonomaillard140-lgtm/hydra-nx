@@ -229,6 +229,36 @@ func (s *Server) handleHits(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, items)
 }
 
+func (s *Server) handleDeleteHit(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, errInvalidID.Error())
+		return
+	}
+	user := currentUser(r.Context())
+	if err := s.store.DeleteHit(r.Context(), id, ownerID(user)); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, cleanMessage(err))
+			return
+		}
+		writeError(w, http.StatusInternalServerError, cleanMessage(err))
+		return
+	}
+	_ = s.store.Audit(r.Context(), user.ID, "hit.delete", strconv.FormatInt(id, 10), "{}")
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleClearHits(w http.ResponseWriter, r *http.Request) {
+	user := currentUser(r.Context())
+	deleted, err := s.store.ClearHits(r.Context(), ownerID(user))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, cleanMessage(err))
+		return
+	}
+	_ = s.store.Audit(r.Context(), user.ID, "hit.purge", "", store.MarshalJSON(map[string]int64{"deleted": deleted}))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": deleted})
+}
+
 func (s *Server) handleHitsExport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="hydra-hits-redacted.csv"`)

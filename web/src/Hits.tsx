@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Copy, Download, Search, Send, ShieldCheck, X } from 'lucide-react';
+import { Copy, Download, Search, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import { api } from './api';
 import type { Hit } from './types';
 import { DataTable, Empty, Field, PageTitle, date } from './ui';
@@ -14,6 +14,7 @@ export function HitsPage() {
   useEffect(() => { void load(); }, []);
   const submit = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); const params = new URLSearchParams(); if (query) params.set('q', query); if (service) params.set('service', service); if (status) params.set('status', status); setSelection(null); void load(`?${params}`); };
   const copier = async () => { if (!selection) return; try { await navigator.clipboard.writeText(`${selection.host}${selection.path} ${selection.secret_redacted}`); setFeedback('Preuve copiée'); } catch { setFeedback('Copie refusée par le navigateur'); } };
+  const supprimer = async () => { if (!selection) return; if (!confirm(`Supprimer définitivement la preuve ${selection.id} ?`)) return; try { await api(`/api/hits/${selection.id}`, { method: 'DELETE' }); setSelection(null); await load(); } catch (reason) { setFeedback(reason instanceof Error ? reason.message : 'Suppression impossible'); } };
   const send = async (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!selection) return; const data = new FormData(event.currentTarget); setBusy(true); try { await api(`/api/hits/${selection.id}/send`, { method: 'POST', body: JSON.stringify({ to: data.get('to'), host: data.get('host'), port: Number(data.get('port')), username: data.get('username'), from: data.get('from'), subject: data.get('subject'), body: data.get('body') }) }); setFeedback('Message envoyé'); setEnvoi(false); } catch (reason) { setFeedback(reason instanceof Error ? reason.message : 'Envoi impossible'); } finally { setBusy(false); } };
   const choisir = (hit: Hit) => { setSelection(hit); setEnvoi(false); setFeedback(''); };
   return <section><PageTitle eyebrow="BIBLIOTHÈQUE" title="Expositions rédigées" description="Déduplication par empreinte et service. Le score est une priorité de remédiation, pas une valeur financière." action={<a className="secondary button-link" href="/api/hits/export.csv"><Download size={16} />Exporter CSV</a>} />
@@ -37,7 +38,7 @@ export function HitsPage() {
           <div className="button-row">
             {selection.smtp_usable && <button className="primary" onClick={() => setEnvoi(true)}><Send size={16} />Renvoyer</button>}
             <button className="secondary" onClick={() => void copier()}><Copy size={16} />Copier</button>
-            <button className="icon-button" onClick={() => { setSelection(null); setEnvoi(false); setFeedback(''); }} aria-label="Fermer le dossier"><X size={16} /></button>
+            <button className="icon-button danger" onClick={() => void supprimer()} aria-label="Supprimer la preuve"><Trash2 size={16} /></button><button className="icon-button" onClick={() => { setSelection(null); setEnvoi(false); setFeedback(''); }} aria-label="Fermer le dossier"><X size={16} /></button>
           </div>
         </>}
       </aside>

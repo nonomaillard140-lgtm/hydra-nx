@@ -80,6 +80,7 @@ func NewRegistry() *Registry {
 		{Name: "xai", Category: "ai", Description: "Configuration xAI exposée"},
 		{Name: "mistral", Category: "ai", Description: "Configuration Mistral exposée"},
 		{Name: "groq", Category: "ai", Description: "Configuration Groq exposée"},
+		{Name: "openrouter", Category: "ai", Description: "Configuration OpenRouter exposée"},
 		{Name: "generic", Category: "unknown", Description: "Secret non classé à examiner"},
 	}
 	registry := &Registry{addons: make(map[string]Addon, len(catalog))}

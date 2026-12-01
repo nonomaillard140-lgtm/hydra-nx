@@ -541,9 +541,11 @@ func (s *Scanner) recordUAFR(ctx context.Context, crack store.Crack, host, endpo
 }
 
 var (
-	githubAPI = "https://api.github.com"
-	githubRaw = "https://raw.githubusercontent.com"
-	gitlabAPI = "https://gitlab.com/api/v4"
+	bitbucketAPI = "https://api.bitbucket.org/2.0"
+	githubAPI    = "https://api.github.com"
+	bitbucketRaw = "https://bitbucket.org"
+	githubRaw    = "https://raw.githubusercontent.com"
+	gitlabAPI    = "https://gitlab.com/api/v4"
 )
 
 // rawURL compose l'URL brute d'un fichier de dépôt.
@@ -554,6 +556,8 @@ func rawURL(repo ggb.Repo, branche, chemin string) (string, error) {
 		return githubRaw + "/" + repo.Owner + "/" + repo.Name + "/" + url.PathEscape(branche) + "/" + chemin, nil
 	case "gitlab":
 		return gitlabAPI + "/projects/" + ggb.Echappe(repo.Owner+"/"+repo.Name) + "/repository/files/" + ggb.Echappe(chemin) + "/raw?ref=" + url.QueryEscape(branche), nil
+	case "bitbucket":
+		return bitbucketRaw + "/" + repo.Owner + "/" + repo.Name + "/raw/" + url.PathEscape(branche) + "/" + chemin, nil
 	}
 	return "", fmt.Errorf("fournisseur de dépôt non pris en charge: %s", repo.Provider)
 }
@@ -660,6 +664,49 @@ func (s *Scanner) listRepo(ctx context.Context, repo ggb.Repo, stats *Stats) (st
 			}
 		}
 		return meta.Branche, ggb.Filtrer(chemins), nil
+	case "bitbucket":
+		response, err := s.get(ctx, bitbucketAPI+"/repositories/"+repo.Owner+"/"+repo.Name)
+		stats.Requests++
+		if err != nil || response.Status != 200 {
+			return "", nil, fmt.Errorf("dépôt inaccessible")
+		}
+		var meta struct {
+			Branche struct {
+				Nom string `json:"name"`
+			} `json:"mainbranch"`
+		}
+		if err := json.Unmarshal(response.Body, &meta); err != nil || meta.Branche.Nom == "" {
+			return "", nil, fmt.Errorf("branche par défaut illisible")
+		}
+		adresse := bitbucketAPI + "/repositories/" + repo.Owner + "/" + repo.Name + "/src/" + url.PathEscape(meta.Branche.Nom) + "/?pagelen=100"
+		chemins := make([]string, 0, 64)
+		for page := 0; page < 3 && adresse != ""; page++ {
+			liste, err := s.get(ctx, adresse)
+			stats.Requests++
+			if err != nil || liste.Status != 200 {
+				break
+			}
+			var contenu struct {
+				Suivant string `json:"next"`
+				Values  []struct {
+					Chemin string `json:"path"`
+					Type   string `json:"type"`
+				} `json:"values"`
+			}
+			if err := json.Unmarshal(liste.Body, &contenu); err != nil {
+				break
+			}
+			for _, entree := range contenu.Values {
+				if entree.Type == "commit_file" {
+					chemins = append(chemins, entree.Chemin)
+				}
+			}
+			adresse = contenu.Suivant
+		}
+		if len(chemins) == 0 {
+			return "", nil, fmt.Errorf("arborescence inaccessible")
+		}
+		return meta.Branche.Nom, ggb.Filtrer(chemins), nil
 	}
 	return "", nil, fmt.Errorf("fournisseur de dépôt non pris en charge: %s", repo.Provider)
 }

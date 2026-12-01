@@ -28,8 +28,18 @@ func TestRawURLGitlab(t *testing.T) {
 	}
 }
 
+func TestRawURLBitbucket(t *testing.T) {
+	lien, err := rawURL(ggb.Repo{Provider: "bitbucket", Owner: "acme", Name: "app"}, "main", ".env")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lien != "https://bitbucket.org/acme/app/raw/main/.env" {
+		t.Fatalf("URL inattendue: %s", lien)
+	}
+}
+
 func TestRawURLFournisseurInconnu(t *testing.T) {
-	if _, err := rawURL(ggb.Repo{Provider: "bitbucket", Owner: "a", Name: "b"}, "main", "x"); err == nil {
+	if _, err := rawURL(ggb.Repo{Provider: "sourcehut", Owner: "a", Name: "b"}, "main", "x"); err == nil {
 		t.Fatal("fournisseur non pris en charge accepté")
 	}
 }

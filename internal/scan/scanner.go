@@ -22,6 +22,7 @@ import (
 	"hydra/internal/brevocheck"
 	"hydra/internal/extract"
 	"hydra/internal/fuzz"
+	"hydra/internal/ggb"
 	"hydra/internal/jsintel"
 	"hydra/internal/mailguncheck"
 	"hydra/internal/mailjetcheck"
@@ -107,6 +108,12 @@ func (s *Scanner) RunCrack(ctx context.Context, crackID int64) error {
 }
 
 func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target string, pathConfig store.Path, stats *Stats) {
+	if s.store.StringSetting(ctx, "ggb", "false") == "true" {
+		if repo, ok := ggb.Parse(target); ok {
+			s.scanRepo(ctx, crack, target, repo, stats)
+			return
+		}
+	}
 	base, baseline, err := s.baseline(ctx, target)
 	if err != nil {
 		stats.Errors++
@@ -529,6 +536,126 @@ func (s *Scanner) recordUAFR(ctx context.Context, crack store.Crack, host, endpo
 		s.OnHit(hit)
 	}
 	return 1, nil
+}
+
+var (
+	githubAPI = "https://api.github.com"
+	githubRaw = "https://raw.githubusercontent.com"
+	gitlabAPI = "https://gitlab.com/api/v4"
+)
+
+// rawURL compose l'URL brute d'un fichier de dépôt.
+func rawURL(repo ggb.Repo, branche, chemin string) (string, error) {
+	chemin = strings.TrimPrefix(chemin, "/")
+	switch repo.Provider {
+	case "github":
+		return githubRaw + "/" + repo.Owner + "/" + repo.Name + "/" + url.PathEscape(branche) + "/" + chemin, nil
+	case "gitlab":
+		return gitlabAPI + "/projects/" + ggb.Echappe(repo.Owner+"/"+repo.Name) + "/repository/files/" + ggb.Echappe(chemin) + "/raw?ref=" + url.QueryEscape(branche), nil
+	}
+	return "", fmt.Errorf("fournisseur de dépôt non pris en charge: %s", repo.Provider)
+}
+
+// listRepo renvoie la branche par défaut et les fichiers de configuration.
+func (s *Scanner) listRepo(ctx context.Context, repo ggb.Repo, stats *Stats) (string, []string, error) {
+	switch repo.Provider {
+	case "github":
+		response, err := s.get(ctx, githubAPI+"/repos/"+repo.Owner+"/"+repo.Name)
+		stats.Requests++
+		if err != nil || response.Status != 200 {
+			return "", nil, fmt.Errorf("dépôt inaccessible")
+		}
+		var meta struct {
+			Branche string `json:"default_branch"`
+		}
+		if err := json.Unmarshal(response.Body, &meta); err != nil || meta.Branche == "" {
+			return "", nil, fmt.Errorf("branche par défaut illisible")
+		}
+		arbre, err := s.get(ctx, fmt.Sprintf("%s/repos/%s/%s/git/trees/%s?recursive=1", githubAPI, repo.Owner, repo.Name, url.PathEscape(meta.Branche)))
+		stats.Requests++
+		if err != nil || arbre.Status != 200 {
+			return "", nil, fmt.Errorf("arborescence inaccessible")
+		}
+		var contenu struct {
+			Tree []struct {
+				Chemin string `json:"path"`
+				Type   string `json:"type"`
+			} `json:"tree"`
+		}
+		if err := json.Unmarshal(arbre.Body, &contenu); err != nil {
+			return "", nil, err
+		}
+		chemins := make([]string, 0, len(contenu.Tree))
+		for _, entree := range contenu.Tree {
+			if entree.Type == "blob" {
+				chemins = append(chemins, entree.Chemin)
+			}
+		}
+		return meta.Branche, ggb.Filtrer(chemins), nil
+	case "gitlab":
+		projet := ggb.Echappe(repo.Owner + "/" + repo.Name)
+		response, err := s.get(ctx, gitlabAPI+"/projects/"+projet)
+		stats.Requests++
+		if err != nil || response.Status != 200 {
+			return "", nil, fmt.Errorf("dépôt inaccessible")
+		}
+		var meta struct {
+			Branche string `json:"default_branch"`
+		}
+		if err := json.Unmarshal(response.Body, &meta); err != nil || meta.Branche == "" {
+			return "", nil, fmt.Errorf("branche par défaut illisible")
+		}
+		arbre, err := s.get(ctx, gitlabAPI+"/projects/"+projet+"/repository/tree?recursive=true&per_page=100&ref="+url.QueryEscape(meta.Branche))
+		stats.Requests++
+		if err != nil || arbre.Status != 200 {
+			return "", nil, fmt.Errorf("arborescence inaccessible")
+		}
+		var entrees []struct {
+			Chemin string `json:"path"`
+			Type   string `json:"type"`
+		}
+		if err := json.Unmarshal(arbre.Body, &entrees); err != nil {
+			return "", nil, err
+		}
+		chemins := make([]string, 0, len(entrees))
+		for _, entree := range entrees {
+			if entree.Type == "blob" {
+				chemins = append(chemins, entree.Chemin)
+			}
+		}
+		return meta.Branche, ggb.Filtrer(chemins), nil
+	}
+	return "", nil, fmt.Errorf("fournisseur de dépôt non pris en charge: %s", repo.Provider)
+}
+
+// scanRepo analyse les fichiers de configuration d'un dépôt public.
+func (s *Scanner) scanRepo(ctx context.Context, crack store.Crack, target string, repo ggb.Repo, stats *Stats) {
+	branche, fichiers, err := s.listRepo(ctx, repo, stats)
+	if err != nil || len(fichiers) == 0 {
+		return
+	}
+	stats.Endpoints += len(fichiers)
+	for _, fichier := range fichiers {
+		if ctx.Err() != nil {
+			return
+		}
+		lien, err := rawURL(repo, branche, fichier)
+		if err != nil {
+			continue
+		}
+		response, err := s.get(ctx, lien)
+		stats.Requests++
+		if err != nil || response.Status != 200 {
+			continue
+		}
+		exposure, ok := extract.Detect(fichier, response.Body)
+		if !ok || exposure.Confidence < 55 {
+			continue
+		}
+		if created, err := s.recordExposure(ctx, crack, target, fichier, response, exposure); err == nil {
+			stats.Hits += created
+		}
+	}
 }
 
 func (s *Scanner) recordLibrary(ctx context.Context, crack store.Crack, host, requestPath string, lib jsintel.Library) (int, error) {

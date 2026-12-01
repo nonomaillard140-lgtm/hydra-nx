@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"hydra/internal/ggb"
 )
 
 // NormalizeTarget n'accepte que des cibles explicitement fournies, jamais de wildcard.
@@ -29,6 +31,9 @@ func NormalizeTarget(raw, kind string) (string, error) {
 	}
 	if kind != "L7" {
 		return "", errors.New("type de cible invalide")
+	}
+	if repo, ok := ggb.Parse(raw); ok {
+		return repo.Host + "/" + strings.ToLower(repo.Owner) + "/" + strings.ToLower(repo.Name), nil
 	}
 	if strings.Contains(raw, "://") {
 		parsed, err := url.Parse(raw)

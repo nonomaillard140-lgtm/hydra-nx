@@ -39,3 +39,20 @@ func TestPTRShuffleAndFingerprint(t *testing.T) {
 		t.Fatal("empreinte de périmètre dépendante de l'ordre")
 	}
 }
+
+func TestNormalizeTargetAccepteUnDepot(t *testing.T) {
+	cas := map[string]string{
+		"https://github.com/Acme/App":      "github.com/acme/app",
+		"github.com/acme/app":              "github.com/acme/app",
+		"git@gitlab.com:groupe/projet.git": "gitlab.com/groupe/projet",
+	}
+	for entree, attendu := range cas {
+		got, err := NormalizeTarget(entree, "L7")
+		if err != nil || got != attendu {
+			t.Fatalf("%q: %q %v", entree, got, err)
+		}
+	}
+	if _, err := NormalizeTarget("github.com/acme", "L7"); err == nil {
+		t.Fatal("dépôt incomplet accepté")
+	}
+}

@@ -28,6 +28,7 @@
   {"name":"mailchimp","pattern":"(?i)(MAILCHIMP)"},
   {"name":"azure","pattern":"(?i)(AZURE_CLIENT_ID|AZURE_CLIENT_SECRET|AZURE_TENANT|AAD_CLIENT)"},
   {"name":"o365","pattern":"(?i)(O365|OFFICE365|OUTLOOK)"},
+  {"name":"ftp","pattern":"(?i)(FTP_HOST|FTP_USER|FTP_PASS|FTP_LOGIN)"},
   {"name":"database","pattern":"(?i)(DB_PASSWORD|DATABASE_URL|MYSQL|POSTGRES|MONGODB)"},
   {"name":"smtp","pattern":"(?i)(MAIL_HOST|MAIL_USERNAME|MAIL_PASSWORD|SMTP_)"},
   {"name":"generic","pattern":"(?i)(PASSWORD|PASSWD|SECRET|TOKEN|API[_-]?KEY|PRIVATE[_-]?KEY)"}

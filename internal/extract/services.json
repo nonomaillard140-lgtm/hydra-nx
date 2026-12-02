@@ -19,6 +19,12 @@
   {"name":"mistral","pattern":"(?i)(MISTRAL)"},
   {"name":"groq","pattern":"(?i)(GROQ|^gsk_)"},
   {"name":"openrouter","pattern":"(?i)(OPENROUTER|^sk-or-)"},
+  {"name":"huggingface","pattern":"(?i)(HUGGINGFACE|HF_TOKEN|^hf_)"},
+  {"name":"replicate","pattern":"(?i)(REPLICATE|^r8_)"},
+  {"name":"cohere","pattern":"(?i)(COHERE)"},
+  {"name":"togetherai","pattern":"(?i)(TOGETHER)"},
+  {"name":"fireworks","pattern":"(?i)(FIREWORKS)"},
+  {"name":"elevenlabs","pattern":"(?i)(ELEVENLABS|ELEVEN_LABS)"},
   {"name":"database","pattern":"(?i)(DB_PASSWORD|DATABASE_URL|MYSQL|POSTGRES|MONGODB)"},
   {"name":"smtp","pattern":"(?i)(MAIL_HOST|MAIL_USERNAME|MAIL_PASSWORD|SMTP_)"},
   {"name":"generic","pattern":"(?i)(PASSWORD|PASSWD|SECRET|TOKEN|API[_-]?KEY|PRIVATE[_-]?KEY)"}

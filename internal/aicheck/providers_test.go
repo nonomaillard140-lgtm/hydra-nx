@@ -57,3 +57,21 @@ func TestValidateXaiPrefixeRefuse(t *testing.T) {
 		t.Fatal("préfixe non contrôlé")
 	}
 }
+
+func TestValidateGeminiCleInvalide400(t *testing.T) {
+	serveur := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}`))
+	}))
+	defer serveur.Close()
+	ancien := GeminiEndpoint
+	GeminiEndpoint = serveur.URL
+	defer func() { GeminiEndpoint = ancien }()
+	resultat, err := ValidateGemini(context.Background(), "AIza"+strings.Repeat("c", 35))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resultat.Status != addons.StatusRejected || !strings.Contains(resultat.Reason, "API key not valid") {
+		t.Fatalf("verdict inattendu: %+v", resultat)
+	}
+}

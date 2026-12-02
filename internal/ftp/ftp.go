@@ -182,7 +182,8 @@ func Deposer(hote, utilisateur, secret string, securise bool, nom string, conten
 		if err := c.deposer(nom, contenu); err != nil {
 			continue
 		}
-		if dossier == "" || dossier == "/" {
+		switch dossier {
+		case "public_html", "www", "htdocs", "httpdocs", "wwwroot", "", "/":
 			return "/" + nom, nil
 		}
 		return "/" + dossier + "/" + nom, nil

@@ -75,7 +75,7 @@ func TestDeposer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if chemin != "/public_html/leafmailer.php" {
+	if chemin != "/leafmailer.php" {
 		t.Fatalf("chemin inattendu: %s", chemin)
 	}
 	if !strings.Contains(string(*recu), "SENT") {

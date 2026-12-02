@@ -68,7 +68,7 @@ func validate(ctx context.Context, provider, endpoint, path, key, prefix string,
 	}
 	switch status {
 	case http.StatusOK:
-	case http.StatusUnauthorized, http.StatusForbidden:
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusBadRequest:
 		var api apiError
 		_ = json.Unmarshal(raw, &api)
 		result.Status = addons.StatusRejected

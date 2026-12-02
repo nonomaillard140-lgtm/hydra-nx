@@ -55,3 +55,10 @@ func TestIdentifiantsAzureConserves(t *testing.T) {
 		t.Fatalf("identifiants perdus: %d", len(findings))
 	}
 }
+
+func TestIdentifiantUtilisateurConserve(t *testing.T) {
+	findings := ParseEnv([]byte("O365_USER=banc-inexistant@exemple.invalid\nO365_PASSWORD=FauxMotDePasse123\n"))
+	if len(findings) != 2 {
+		t.Fatalf("identifiant perdu: %d", len(findings))
+	}
+}

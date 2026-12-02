@@ -129,7 +129,7 @@ func ParseEnv(body []byte) []Finding {
 		}
 		upper := strings.ToUpper(key)
 		if !(strings.Contains(upper, "KEY") || strings.Contains(upper, "SECRET") || strings.Contains(upper, "TOKEN") ||
-			strings.Contains(upper, "PASSWORD") || strings.Contains(upper, "PASSWD") || strings.Contains(upper, "USERNAME") ||
+			strings.Contains(upper, "PASSWORD") || strings.Contains(upper, "PASSWD") || strings.Contains(upper, "USER") ||
 			strings.Contains(upper, "DATABASE_URL") || strings.HasPrefix(upper, "MAIL_") || strings.HasPrefix(upper, "AWS_") ||
 			strings.HasSuffix(upper, "_ID") || strings.HasSuffix(upper, "_TENANT")) {
 			continue

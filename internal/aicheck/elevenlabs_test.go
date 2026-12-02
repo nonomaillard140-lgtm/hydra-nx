@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"hydra/internal/addons"
@@ -27,7 +28,7 @@ func TestValidateElevenLabsEntete(t *testing.T) {
 	if entete != "cle-de-test-suffisamment-longue" {
 		t.Fatalf("en-tête non transmis: %q", entete)
 	}
-	if resultat.Status != addons.StatusRejected {
+	if resultat.Status != addons.StatusRejected || !strings.Contains(resultat.Reason, "Invalid API key") {
 		t.Fatalf("verdict inattendu: %+v", resultat)
 	}
 }

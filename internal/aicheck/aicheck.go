@@ -34,6 +34,10 @@ type apiError struct {
 	Error struct {
 		Message string `json:"message"`
 	} `json:"error"`
+	Detail struct {
+		Message string `json:"message"`
+	} `json:"detail"`
+	Message string `json:"message"`
 }
 
 type model struct {
@@ -78,7 +82,7 @@ func validate(ctx context.Context, provider, endpoint, path, key, prefix string,
 		var api apiError
 		_ = json.Unmarshal(raw, &api)
 		result.Status = addons.StatusRejected
-		motif := strings.TrimSpace(api.Error.Message)
+		motif := premierMotif(api)
 		if motif == "" {
 			motif = fmt.Sprintf("clé refusée (HTTP %d sans détail)", status)
 		}
@@ -99,6 +103,16 @@ func validate(ctx context.Context, provider, endpoint, path, key, prefix string,
 		result.Scope = fmt.Sprintf("%d modèle(s), premier: %s", len(payload.Data), payload.Data[0].ID)
 	}
 	return result, nil
+}
+
+// premierMotif renvoie le premier message d'erreur exploitable du fournisseur.
+func premierMotif(api apiError) string {
+	for _, candidat := range []string{api.Error.Message, api.Detail.Message, api.Message} {
+		if motif := strings.TrimSpace(candidat); motif != "" {
+			return motif
+		}
+	}
+	return ""
 }
 
 // ValidateOpenAI liste les modèles accessibles. Seule la clé sort, vers OpenAI.

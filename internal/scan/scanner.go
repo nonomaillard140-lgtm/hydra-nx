@@ -31,6 +31,7 @@ import (
 	"hydra/internal/mailjetcheck"
 	"hydra/internal/mandrillcheck"
 	"hydra/internal/nvca"
+	"hydra/internal/o365check"
 	"hydra/internal/postmarkcheck"
 	"hydra/internal/r2s"
 	"hydra/internal/score"
@@ -427,6 +428,11 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 		if key, secret, ok := awsPair(findings); ok {
 			if result, err := awscheck.Validate(ctx, key, secret); err == nil {
 				liveChecks["aws"] = result
+			}
+		}
+		if user, secret, ok := o365Pair(findings); ok {
+			if result, err := o365check.Validate(ctx, user, secret); err == nil {
+				liveChecks["o365"] = result
 			}
 		}
 		if tenant, id, secret, ok := azurePair(findings); ok {
@@ -1088,6 +1094,27 @@ func awsPair(findings []extract.Finding) (string, string, bool) {
 		return "", "", false
 	}
 	return key, secret, true
+}
+
+// o365Pair recompose la paire Microsoft 365 dispersée en variables distinctes.
+func o365Pair(findings []extract.Finding) (string, string, bool) {
+	var user, secret string
+	for _, finding := range findings {
+		if !strings.EqualFold(finding.Service, "o365") {
+			continue
+		}
+		upper := strings.ToUpper(finding.Variable)
+		if strings.Contains(upper, "USER") || strings.Contains(upper, "EMAIL") || strings.Contains(upper, "LOGIN") {
+			user = finding.Value
+		}
+		if strings.Contains(upper, "PASS") || strings.Contains(upper, "SECRET") {
+			secret = finding.Value
+		}
+	}
+	if user == "" || secret == "" {
+		return "", "", false
+	}
+	return user, secret, true
 }
 
 // azurePair recompose le triplet Azure dispersé en variables distinctes.

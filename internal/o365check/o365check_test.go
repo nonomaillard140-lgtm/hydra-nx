@@ -37,16 +37,3 @@ func TestLoginAuthEnchaine(t *testing.T) {
 		t.Fatalf("secret non transmis: %s", valeur)
 	}
 }
-
-func TestLoginAuthEnchaine(t *testing.T) {
-	auth := loginAuth{user: "a@b.tld", pass: "secret"}
-	if mecanisme, _, _ := auth.Start(nil); mecanisme != "LOGIN" {
-		t.Fatalf("mécanisme inattendu: %s", mecanisme)
-	}
-	if valeur, _ := auth.Next([]byte("Username:"), true); string(valeur) != "a@b.tld" {
-		t.Fatalf("utilisateur non transmis: %s", valeur)
-	}
-	if valeur, _ := auth.Next([]byte("Password:"), true); string(valeur) != "secret" {
-		t.Fatalf("secret non transmis: %s", valeur)
-	}
-}

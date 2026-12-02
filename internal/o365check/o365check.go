@@ -1,0 +1,49 @@
+package o365check
+
+import (
+	"context"
+	"crypto/tls"
+	"fmt"
+	"net"
+	"net/smtp"
+	"strings"
+	"time"
+
+	"hydra/internal/addons"
+)
+
+// Hote reste variable pour les tests hors ligne.
+var Hote = "smtp.office365.com:587"
+
+// Validate tente une authentification SMTP réelle, sans envoyer de message.
+func Validate(ctx context.Context, user, secret string) (addons.Result, error) {
+	user, secret = strings.TrimSpace(user), strings.TrimSpace(secret)
+	if !strings.Contains(user, "@") || len(secret) < 4 {
+		return addons.Result{}, fmt.Errorf("identifiants Microsoft 365 non exploitables")
+	}
+	result := addons.Result{Action: "Révoquer le mot de passe d'application, vérifier les règles de transfert", CheckedAt: time.Now().UTC()}
+	dialeur := &net.Dialer{Timeout: 10 * time.Second}
+	conn, err := dialeur.DialContext(ctx, "tcp", Hote)
+	if err != nil {
+		return addons.Result{}, err
+	}
+	hote, _, _ := net.SplitHostPort(Hote)
+	client, err := smtp.NewClient(conn, hote)
+	if err != nil {
+		conn.Close()
+		return addons.Result{}, err
+	}
+	defer client.Close()
+	if err := client.StartTLS(&tls.Config{ServerName: hote}); err != nil {
+		return addons.Result{}, err
+	}
+	if err := client.Auth(smtp.PlainAuth("", user, secret, hote)); err != nil {
+		result.Status = addons.StatusRejected
+		result.Reason = "Microsoft 365 refuse l'authentification: " + strings.TrimSpace(err.Error())
+		return result, nil
+	}
+	result.Status = addons.StatusValid
+	result.Reason = "authentification SMTP acceptée par Microsoft 365"
+	result.Scope = user
+	return result, nil
+}

@@ -70,6 +70,7 @@ func NewRegistry() *Registry {
 		{Name: "cloudflare", Category: "cloud", Description: "Configuration Cloudflare exposée"},
 		{Name: "digitalocean", Category: "cloud", Description: "Configuration DigitalOcean exposée"},
 		{Name: "vercel", Category: "cloud", Description: "Configuration Vercel exposée"},
+		{Name: "azure", Category: "cloud", Description: "Identifiants d'application Azure exposés"},
 		{Name: "netlify", Category: "cloud", Description: "Configuration Netlify exposée"},
 		{Name: "npm", Category: "code", Description: "Jeton npm exposé"},
 		{Name: "dockerhub", Category: "code", Description: "Configuration Docker Hub exposée"},

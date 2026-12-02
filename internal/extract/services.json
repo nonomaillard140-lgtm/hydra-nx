@@ -25,6 +25,8 @@
   {"name":"togetherai","pattern":"(?i)(TOGETHER)"},
   {"name":"fireworks","pattern":"(?i)(FIREWORKS)"},
   {"name":"elevenlabs","pattern":"(?i)(ELEVENLABS|ELEVEN_LABS)"},
+  {"name":"mailchimp","pattern":"(?i)(MAILCHIMP)"},
+  {"name":"azure","pattern":"(?i)(AZURE_CLIENT_ID|AZURE_CLIENT_SECRET|AZURE_TENANT|AAD_CLIENT)"},
   {"name":"database","pattern":"(?i)(DB_PASSWORD|DATABASE_URL|MYSQL|POSTGRES|MONGODB)"},
   {"name":"smtp","pattern":"(?i)(MAIL_HOST|MAIL_USERNAME|MAIL_PASSWORD|SMTP_)"},
   {"name":"generic","pattern":"(?i)(PASSWORD|PASSWD|SECRET|TOKEN|API[_-]?KEY|PRIVATE[_-]?KEY)"}

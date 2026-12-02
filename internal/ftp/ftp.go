@@ -108,15 +108,7 @@ func (c *client) negocier(utilisateur, secret string, securise bool) error {
 	return nil
 }
 
-func (c *client) dossier(chemin string) bool {
-	if err := c.envoyer("CWD " + chemin); err != nil {
-		return false
-	}
-	_, err := c.attendre(250)
-	return err == nil
-}
-
-func (c *client) deposer(nom string, contenu []byte) error {
+func (c *client) deposer(cheminDistant string, contenu []byte) error {
 	if err := c.envoyer("PASV"); err != nil {
 		return err
 	}
@@ -141,7 +133,7 @@ func (c *client) deposer(nom string, contenu []byte) error {
 		return err
 	}
 	defer donnees.Close()
-	if err := c.envoyer("STOR " + nom); err != nil {
+	if err := c.envoyer("STOR " + cheminDistant); err != nil {
 		return err
 	}
 	if _, err := c.attendre(150, 125); err != nil {
@@ -173,17 +165,15 @@ func Deposer(hote, utilisateur, secret string, securise bool, nom string, conten
 		return "", err
 	}
 	for _, dossier := range Dossiers {
-		if dossier != "" && !c.dossier(dossier) {
-			continue
+		cheminDistant := nom
+		if dossier != "" {
+			cheminDistant = dossier + "/" + nom
 		}
-		if dossier == "" && !c.dossier("/") {
-			continue
-		}
-		if err := c.deposer(nom, contenu); err != nil {
+		if err := c.deposer(cheminDistant, contenu); err != nil {
 			continue
 		}
 		switch dossier {
-		case "public_html", "www", "htdocs", "httpdocs", "wwwroot", "", "/":
+		case "public_html", "www", "htdocs", "httpdocs", "wwwroot", "":
 			return "/" + nom, nil
 		}
 		return "/" + dossier + "/" + nom, nil

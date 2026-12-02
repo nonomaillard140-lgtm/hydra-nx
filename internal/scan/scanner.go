@@ -510,6 +510,30 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 				if result, err := aicheck.ValidateOpenRouter(ctx, finding.Value); err == nil {
 					liveChecks["openrouter"] = result
 				}
+			case strings.EqualFold(finding.Service, "huggingface"):
+				if result, err := aicheck.ValidateHuggingFace(ctx, finding.Value); err == nil {
+					liveChecks["huggingface"] = result
+				}
+			case strings.EqualFold(finding.Service, "replicate"):
+				if result, err := aicheck.ValidateReplicate(ctx, finding.Value); err == nil {
+					liveChecks["replicate"] = result
+				}
+			case strings.EqualFold(finding.Service, "cohere"):
+				if result, err := aicheck.ValidateCohere(ctx, finding.Value); err == nil {
+					liveChecks["cohere"] = result
+				}
+			case strings.EqualFold(finding.Service, "togetherai"):
+				if result, err := aicheck.ValidateTogether(ctx, finding.Value); err == nil {
+					liveChecks["togetherai"] = result
+				}
+			case strings.EqualFold(finding.Service, "fireworks"):
+				if result, err := aicheck.ValidateFireworks(ctx, finding.Value); err == nil {
+					liveChecks["fireworks"] = result
+				}
+			case strings.EqualFold(finding.Service, "elevenlabs"):
+				if result, err := aicheck.ValidateElevenLabs(ctx, finding.Value); err == nil {
+					liveChecks["elevenlabs"] = result
+				}
 			}
 		}
 	}

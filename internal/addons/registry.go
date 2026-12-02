@@ -81,6 +81,12 @@ func NewRegistry() *Registry {
 		{Name: "mistral", Category: "ai", Description: "Configuration Mistral exposée"},
 		{Name: "groq", Category: "ai", Description: "Configuration Groq exposée"},
 		{Name: "openrouter", Category: "ai", Description: "Configuration OpenRouter exposée"},
+		{Name: "huggingface", Category: "ai", Description: "Jeton HuggingFace exposé"},
+		{Name: "replicate", Category: "ai", Description: "Jeton Replicate exposé"},
+		{Name: "cohere", Category: "ai", Description: "Clé Cohere exposée"},
+		{Name: "togetherai", Category: "ai", Description: "Clé Together AI exposée"},
+		{Name: "fireworks", Category: "ai", Description: "Clé Fireworks exposée"},
+		{Name: "elevenlabs", Category: "ai", Description: "Clé ElevenLabs exposée"},
 		{Name: "generic", Category: "unknown", Description: "Secret non classé à examiner"},
 	}
 	registry := &Registry{addons: make(map[string]Addon, len(catalog))}

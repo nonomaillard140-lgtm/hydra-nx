@@ -21,6 +21,12 @@ var XAIEndpoint = "https://api.x.ai"
 var MistralEndpoint = "https://api.mistral.ai"
 var GroqEndpoint = "https://api.groq.com"
 var OpenRouterEndpoint = "https://openrouter.ai/api"
+var HuggingFaceEndpoint = "https://huggingface.co/api"
+var ReplicateEndpoint = "https://api.replicate.com"
+var CohereEndpoint = "https://api.cohere.com"
+var TogetherEndpoint = "https://api.together.xyz"
+var FireworksEndpoint = "https://api.fireworks.ai"
+var ElevenLabsEndpoint = "https://api.elevenlabs.io"
 
 var client = &http.Client{Timeout: 8 * time.Second}
 
@@ -142,4 +148,46 @@ func ValidateOpenRouter(ctx context.Context, key string) (addons.Result, error) 
 	return validate(ctx, "OpenRouter", OpenRouterEndpoint, "/v1/key", key, "sk-or-",
 		map[string]string{"Authorization": "Bearer " + strings.TrimSpace(key)},
 		"Révoquer la clé, vérifier le crédit et les clés filles")
+}
+
+// ValidateHuggingFace interroge le compte associé au jeton.
+func ValidateHuggingFace(ctx context.Context, key string) (addons.Result, error) {
+	return validate(ctx, "HuggingFace", HuggingFaceEndpoint, "/whoami-v2", key, "hf_",
+		map[string]string{"Authorization": "Bearer " + strings.TrimSpace(key)},
+		"Révoquer le jeton, vérifier les dépôts et les espaces")
+}
+
+// ValidateReplicate interroge le compte associé au jeton.
+func ValidateReplicate(ctx context.Context, key string) (addons.Result, error) {
+	return validate(ctx, "Replicate", ReplicateEndpoint, "/v1/account", key, "r8_",
+		map[string]string{"Authorization": "Bearer " + strings.TrimSpace(key)},
+		"Révoquer le jeton, vérifier la facturation et les modèles privés")
+}
+
+// ValidateCohere liste les modèles accessibles.
+func ValidateCohere(ctx context.Context, key string) (addons.Result, error) {
+	return validate(ctx, "Cohere", CohereEndpoint, "/v1/models", key, "",
+		map[string]string{"Authorization": "Bearer " + strings.TrimSpace(key)},
+		"Révoquer la clé, vérifier la consommation et les clés de production")
+}
+
+// ValidateTogether liste les modèles accessibles.
+func ValidateTogether(ctx context.Context, key string) (addons.Result, error) {
+	return validate(ctx, "Together", TogetherEndpoint, "/v1/models", key, "",
+		map[string]string{"Authorization": "Bearer " + strings.TrimSpace(key)},
+		"Révoquer la clé, vérifier le crédit restant")
+}
+
+// ValidateFireworks liste les modèles accessibles.
+func ValidateFireworks(ctx context.Context, key string) (addons.Result, error) {
+	return validate(ctx, "Fireworks", FireworksEndpoint, "/inference/v1/models", key, "",
+		map[string]string{"Authorization": "Bearer " + strings.TrimSpace(key)},
+		"Révoquer la clé, vérifier la facturation")
+}
+
+// ValidateElevenLabs interroge le compte, la clé passant dans un en-tête dédié.
+func ValidateElevenLabs(ctx context.Context, key string) (addons.Result, error) {
+	return validate(ctx, "ElevenLabs", ElevenLabsEndpoint, "/v1/user", key, "",
+		map[string]string{"xi-api-key": strings.TrimSpace(key)},
+		"Révoquer la clé, vérifier les quotas de caractères")
 }

@@ -20,11 +20,13 @@ import (
 	"hydra/internal/aicheck"
 	"hydra/internal/ajs"
 	"hydra/internal/awscheck"
+	"hydra/internal/azurecheck"
 	"hydra/internal/brevocheck"
 	"hydra/internal/extract"
 	"hydra/internal/fuzz"
 	"hydra/internal/ggb"
 	"hydra/internal/jsintel"
+	"hydra/internal/mailchimpcheck"
 	"hydra/internal/mailguncheck"
 	"hydra/internal/mailjetcheck"
 	"hydra/internal/mandrillcheck"
@@ -425,6 +427,19 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 		if key, secret, ok := awsPair(findings); ok {
 			if result, err := awscheck.Validate(ctx, key, secret); err == nil {
 				liveChecks["aws"] = result
+			}
+		}
+		if tenant, id, secret, ok := azurePair(findings); ok {
+			if result, err := azurecheck.Validate(ctx, tenant, id, secret); err == nil {
+				liveChecks["azure"] = result
+			}
+		}
+		for _, finding := range findings {
+			if strings.EqualFold(finding.Service, "mailchimp") {
+				if result, err := mailchimpcheck.Validate(ctx, finding.Value); err == nil {
+					liveChecks["mailchimp"] = result
+				}
+				break
 			}
 		}
 		for _, finding := range findings {
@@ -1073,6 +1088,25 @@ func awsPair(findings []extract.Finding) (string, string, bool) {
 		return "", "", false
 	}
 	return key, secret, true
+}
+
+// azurePair recompose le triplet Azure dispersé en variables distinctes.
+func azurePair(findings []extract.Finding) (string, string, string, bool) {
+	var tenant, id, secret string
+	for _, finding := range findings {
+		switch strings.ToUpper(finding.Variable) {
+		case "AZURE_TENANT_ID", "AZURE_TENANT", "AAD_TENANT_ID":
+			tenant = finding.Value
+		case "AZURE_CLIENT_ID", "AAD_CLIENT_ID", "AZURE_AD_CLIENT_ID":
+			id = finding.Value
+		case "AZURE_CLIENT_SECRET", "AAD_CLIENT_SECRET", "AZURE_AD_CLIENT_SECRET":
+			secret = finding.Value
+		}
+	}
+	if tenant == "" || id == "" || secret == "" {
+		return "", "", "", false
+	}
+	return tenant, id, secret, true
 }
 
 // mailjetPair recompose la paire Mailjet dispersée en deux variables distinctes.

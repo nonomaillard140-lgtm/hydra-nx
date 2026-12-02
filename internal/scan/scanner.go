@@ -1103,8 +1103,11 @@ func azurePair(findings []extract.Finding) (string, string, string, bool) {
 			secret = finding.Value
 		}
 	}
-	if tenant == "" || id == "" || secret == "" {
+	if id == "" || secret == "" {
 		return "", "", "", false
+	}
+	if tenant == "" {
+		tenant = "organizations"
 	}
 	return tenant, id, secret, true
 }

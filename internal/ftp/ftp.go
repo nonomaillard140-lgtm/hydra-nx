@@ -80,7 +80,7 @@ func (c *client) negocier(utilisateur, secret string, securise bool) error {
 			return err
 		}
 		hote, _, _ := net.SplitHostPort(c.conn.RemoteAddr().String())
-		securiseConn := tls.Client(c.conn, &tls.Config{ServerName: hote})
+		securiseConn := tls.Client(c.conn, &tls.Config{ServerName: hote, InsecureSkipVerify: true})
 		if err := securiseConn.Handshake(); err != nil {
 			return err
 		}

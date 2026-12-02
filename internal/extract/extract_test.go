@@ -47,3 +47,11 @@ func TestDetectAndEntropy(t *testing.T) {
 		t.Fatal("liste noire d'exemples incorrecte")
 	}
 }
+
+func TestIdentifiantsAzureConserves(t *testing.T) {
+	corps := []byte("AZURE_TENANT_ID=locataire-banc\nAZURE_CLIENT_ID=11111111-1111-1111-1111-111111111111\nAZURE_CLIENT_SECRET=fauxsecretfauxsecretfauxsecret12\n")
+	findings := ParseEnv(corps)
+	if len(findings) != 3 {
+		t.Fatalf("identifiants perdus: %d", len(findings))
+	}
+}

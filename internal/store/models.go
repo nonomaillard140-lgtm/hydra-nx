@@ -125,19 +125,20 @@ type Notification struct {
 }
 
 type Send struct {
-	ID        int64     `json:"id"`
-	HitID     int64     `json:"hit_id"`
-	SMTPHost  string    `json:"smtp_host"`
-	SMTPPort  string    `json:"smtp_port"`
-	SMTPUser  string    `json:"smtp_user"`
-	UserID    int64     `json:"user_id"`
-	Transport string    `json:"transport"`
-	From      string    `json:"from_addr"`
-	To        string    `json:"to_addr"`
-	Subject   string    `json:"subject"`
-	Status    string    `json:"status"`
-	Error     string    `json:"error"`
-	SentAt    time.Time `json:"sent_at"`
+	ID         int64     `json:"id"`
+	HitID      int64     `json:"hit_id"`
+	CampagneID int64     `json:"campagne_id"`
+	SMTPHost   string    `json:"smtp_host"`
+	SMTPPort   string    `json:"smtp_port"`
+	SMTPUser   string    `json:"smtp_user"`
+	UserID     int64     `json:"user_id"`
+	Transport  string    `json:"transport"`
+	From       string    `json:"from_addr"`
+	To         string    `json:"to_addr"`
+	Subject    string    `json:"subject"`
+	Status     string    `json:"status"`
+	Error      string    `json:"error"`
+	SentAt     time.Time `json:"sent_at"`
 }
 
 type AuditEntry struct {
@@ -148,4 +149,20 @@ type AuditEntry struct {
 	Target    string    `json:"target"`
 	MetaJSON  string    `json:"meta_json"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// Campagne suit un test d'inbox vers une adresse unique.
+type Campagne struct {
+	ID          int64     `json:"id"`
+	UserID      int64     `json:"user_id"`
+	Adresse     string    `json:"adresse"`
+	Expediteur  string    `json:"expediteur"`
+	Sujet       string    `json:"sujet"`
+	Corps       string    `json:"corps"`
+	Repetitions int       `json:"repetitions"`
+	Total       int       `json:"total"`
+	Envoyes     int       `json:"envoyes"`
+	Echecs      int       `json:"echecs"`
+	Statut      string    `json:"statut"`
+	CreeLe      time.Time `json:"cree_le"`
 }

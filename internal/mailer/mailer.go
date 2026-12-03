@@ -2,7 +2,9 @@ package mailer
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"net/url"
 	"strings"
 
@@ -40,9 +42,10 @@ func MotDePasse() string {
 	return string(brut)
 }
 
-// Charge renvoie la charge utile protégée par le mot de passe fourni.
+// Charge renvoie la charge utile protégée par l'empreinte du mot de passe.
 func Charge(motDePasse string) []byte {
-	return []byte(strings.ReplaceAll(string(charge), "__PASS__", motDePasse))
+	somme := sha256.Sum256([]byte(motDePasse))
+	return []byte(strings.ReplaceAll(string(charge), "__HASH__", hex.EncodeToString(somme[:])))
 }
 
 // Signature reconnaît un script d'envoi, sans lui faire envoyer de message.
@@ -51,13 +54,10 @@ func Signature(body []byte) bool {
 	if texte == "" || len(texte) > 64*1024 {
 		return false
 	}
-	if strings.Contains(texte, "leafmailer") {
-		return true
-	}
 	if strings.Contains(texte, `name="to"`) && strings.Contains(texte, `name="subject"`) {
 		return true
 	}
-	if len(texte) < 200 && (strings.HasPrefix(texte, "sent") || strings.HasPrefix(texte, "error")) {
+	if len(texte) < 200 && (strings.HasPrefix(texte, "sent") || strings.HasPrefix(texte, "error") || strings.HasPrefix(texte, "missing")) {
 		return true
 	}
 	return false

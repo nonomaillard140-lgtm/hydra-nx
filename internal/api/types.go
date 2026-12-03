@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"hydra/internal/auth"
@@ -32,6 +33,7 @@ type Server struct {
 	secureCookie bool
 	started      time.Time
 	limiter      *rateLimiter
+	campagnes    sync.Map
 }
 
 func NewServer(st *store.Store, authService *auth.Service, scheduler *scan.Scheduler, secureCookie bool) *Server {

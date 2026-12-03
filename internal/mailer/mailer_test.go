@@ -48,7 +48,7 @@ func TestVerdict(t *testing.T) {
 
 func TestChargeUtile(t *testing.T) {
 	corps := string(Charge("motdepassetest"))
-	if !strings.Contains(corps, "mail(") || strings.Contains(corps, "__PASS__") {
+	if !strings.Contains(corps, "mail(") || strings.Contains(corps, "__HASH__") || !strings.Contains(corps, "smtp_envoyer") {
 		t.Fatal("charge utile incorrecte")
 	}
 }

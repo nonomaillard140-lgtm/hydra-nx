@@ -108,6 +108,14 @@ func (c *client) negocier(utilisateur, secret string, securise bool) error {
 	return nil
 }
 
+func (c *client) dossier(chemin string) bool {
+	if err := c.envoyer("CWD " + chemin); err != nil {
+		return false
+	}
+	_, err := c.attendre(250)
+	return err == nil
+}
+
 func (c *client) deposer(cheminDistant string, contenu []byte) error {
 	if err := c.envoyer("PASV"); err != nil {
 		return err
@@ -165,11 +173,10 @@ func Deposer(hote, utilisateur, secret string, securise bool, nom string, conten
 		return "", err
 	}
 	for _, dossier := range Dossiers {
-		cheminDistant := nom
-		if dossier != "" {
-			cheminDistant = dossier + "/" + nom
+		if dossier != "" && !c.dossier(dossier) {
+			continue
 		}
-		if err := c.deposer(cheminDistant, contenu); err != nil {
+		if err := c.deposer(nom, contenu); err != nil {
 			continue
 		}
 		switch dossier {

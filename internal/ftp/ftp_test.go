@@ -52,6 +52,8 @@ func serveurFactice(t *testing.T) (string, *[]byte) {
 				flux.Close()
 				donnees.Close()
 				fmt.Fprint(conn, "226 recu\r\n")
+			case strings.HasPrefix(commande, "DELE"):
+				fmt.Fprint(conn, "250 supprime\r\n")
 			case commande == "QUIT":
 				fmt.Fprint(conn, "221 au revoir\r\n")
 				return
@@ -80,5 +82,15 @@ func TestDeposer(t *testing.T) {
 	}
 	if !strings.Contains(string(*recu), "SENT") {
 		t.Fatalf("contenu non transmis: %q", string(*recu))
+	}
+}
+
+func TestSupprimer(t *testing.T) {
+	port, _ := serveurFactice(t)
+	ancien := Port
+	Port = port
+	defer func() { Port = ancien }()
+	if err := Supprimer("127.0.0.1", "utilisateur", "secret", false, "/public_html/leafmailer.php"); err != nil {
+		t.Fatal(err)
 	}
 }

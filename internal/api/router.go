@@ -59,6 +59,7 @@ func (s *Server) Router() http.Handler {
 		private.Delete("/api/hits/{id}", s.handleDeleteHit)
 		private.Post("/api/hits/{id}/send", s.handleHitSend)
 		private.Post("/api/hits/{id}/mailer", s.handleHitMailer)
+		private.Post("/api/hits/{id}/mailer/envoyer", s.handleHitMailerEnvoyer)
 		private.Get("/api/addons", s.handleAddons)
 		private.Get("/api/notifications", s.handleNotifications)
 		private.Post("/api/notifications", s.handleSaveNotification)

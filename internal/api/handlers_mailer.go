@@ -1,6 +1,7 @@
 package api
 
 import (
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -55,12 +56,20 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "aucun identifiant FTP complet dans cette exposition")
 		return
 	}
-	lien, err := mailer.Deployer(r.Context(), hit.Host, mailer.Preuves{Hote: hote, Utilisateur: utilisateur, Secret: secret})
+	preuves := mailer.Preuves{Hote: hote, Utilisateur: utilisateur, Secret: secret}
+	ancien := ""
+	if hit.Vuln == "mailer-php" && hit.Path != "" {
+		ancien = hit.Path
+	}
+	log.Printf("mailer: depot vers %s", hit.Host)
+	lien, err := mailer.Deployer(r.Context(), hit.Host, preuves)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, cleanMessage(err))
 		return
 	}
+	log.Printf("mailer: depot rendu %s", lien)
 	analyse, _ := url.Parse(lien)
+	log.Printf("mailer: upsert")
 	rating := score.Score("mailer-php", "php-mailer", 1)
 	preuve, err := s.store.UpsertHit(r.Context(), store.Hit{CrackID: hit.CrackID, UserID: hit.UserID, Host: hit.Host, Path: analyse.Path,
 		Vuln: "mailer-php", Service: "php-mailer", SecretRedacted: lien,
@@ -70,5 +79,55 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, cleanMessage(err))
 		return
 	}
+	log.Printf("mailer: upsert rendu %d", preuve.ID)
+	if ancien != "" && ancien != analyse.Path {
+		mailer.Supprimer(preuves, ancien)
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"hit": preuve, "lien": lien})
+}
+
+// handleHitMailerEnvoyer déclenche un envoi via le mailer déployé du hit.
+func (s *Server) handleHitMailerEnvoyer(w http.ResponseWriter, r *http.Request) {
+	proprietaire := ownerID(currentUser(r.Context()))
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, errInvalidID.Error())
+		return
+	}
+	hit, err := s.store.HitByID(r.Context(), id, proprietaire)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "preuve introuvable")
+		return
+	}
+	if hit.Vuln != "mailer-php" {
+		writeError(w, http.StatusConflict, "cette preuve n'est pas un mailer")
+		return
+	}
+	var entree struct {
+		De    string `json:"de"`
+		Vers  string `json:"vers"`
+		Sujet string `json:"sujet"`
+		Corps string `json:"corps"`
+	}
+	if !decodeJSON(w, r, &entree) {
+		return
+	}
+	entree.De = strings.TrimSpace(entree.De)
+	entree.Vers = strings.TrimSpace(entree.Vers)
+	if entree.De == "" || entree.Vers == "" {
+		writeError(w, http.StatusBadRequest, "expéditeur et destinataire requis")
+		return
+	}
+	if entree.Sujet == "" {
+		entree.Sujet = "test hydra"
+	}
+	if entree.Corps == "" {
+		entree.Corps = "message de test hydra"
+	}
+	releve, err := mailer.Envoyer(r.Context(), hit.SecretRedacted, entree.De, entree.Vers, entree.Sujet, entree.Corps)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, cleanMessage(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"resultat": releve, "vers": entree.Vers})
 }

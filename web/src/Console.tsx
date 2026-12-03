@@ -8,6 +8,7 @@ import { AddonsPage, HitsPage } from './Hits';
 import { LicensePage, NotificationsPage, SendPage } from './Settings';
 import SecurityPage from './Security';
 import AdminPage from './Admin';
+import CampagnesPage from './Campagnes';
 import { Feedback } from './ui';
 
 const navigation = [
@@ -24,6 +25,7 @@ const navigation = [
   { group: 'Diffusion', items: [
     { id: 'notifications', label: 'Notifications', icon: BellRing, admin: false },
     { id: 'send', label: 'Envoi contrôle', icon: MailCheck, admin: false },
+    { id: 'campagnes', label: 'Campagnes', icon: MailCheck, admin: false },
   ] },
   { group: 'Compte', items: [
     { id: 'license', label: 'Licence', icon: KeyRound, admin: false },
@@ -50,6 +52,7 @@ export default function Console({ me, onLogout, onMe }: { me: Me; onLogout: () =
       case 'addons': return <AddonsPage />;
       case 'notifications': return <NotificationsPage notify={notify} />;
       case 'send': return <SendPage notify={notify} />;
+      case 'campagnes': return <CampagnesPage />;
       case 'license': return <LicensePage />;
       case 'security': return <SecurityPage me={me} notify={notify} onPasswordChanged={onLogout} />;
       case 'admin': return me.user.role === 'admin' ? <AdminPage notify={notify} /> : <Feedback message="Rôle administrateur requis." kind="error" />;

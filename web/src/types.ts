@@ -10,3 +10,6 @@ export type NotificationItem = { id: number; addon: string; channel: string; tar
 export type SendItem = { id: number; hit_id: number; from_addr: string; to_addr: string; subject: string; status: string; error: string; smtp_host: string; smtp_port: string; smtp_user: string; sent_at: string };
 export type AuditItem = { id: number; actor_name: string; action: string; target: string; meta_json: string; created_at: string };
 export type Dashboard = { metrics: Record<string, number>; credits_remaining: number; daily_limit: number; queue_depth: number; scope: string };
+
+export type Campagne = { id: number; adresse: string; expediteur: string; sujet: string; repetitions: number; total: number; envoyes: number; echecs: number; statut: string; cree_le: string };
+export type EnvoiCampagne = { id: number; hit_id: number; status: string; error: string; sent_at: string };

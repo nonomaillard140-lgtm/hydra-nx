@@ -23,13 +23,13 @@ func (s *Store) UpsertHit(ctx context.Context, hit Hit) (Hit, error) {
 	var existingID int64
 	err = tx.QueryRowContext(ctx, "SELECT id FROM hits WHERE secret_hash=? AND service=?", hit.SecretHash, hit.Service).Scan(&existingID)
 	if err == nil {
-		if _, err := tx.ExecContext(ctx, `UPDATE hits SET crack_id=?,user_id=?,host=?,path=?,vuln=?,secret_redacted=?,secret_enc=?,status=?,points=?,cash_score=?,smtp_usable=?,last_seen=? WHERE id=?`,
-			hit.CrackID, hit.UserID, hit.Host, hit.Path, hit.Vuln, hit.SecretRedacted, hit.SecretEnc, hit.Status, hit.Points, hit.CashScore, hit.SMTPUsable, time.Now().UTC(), existingID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE hits SET crack_id=?,user_id=?,host=?,path=?,vuln=?,secret_redacted=?,secret_enc=?,status=?,points=?,cash_score=?,smtp_usable=?,method=?,last_seen=? WHERE id=?`,
+			hit.CrackID, hit.UserID, hit.Host, hit.Path, hit.Vuln, hit.SecretRedacted, hit.SecretEnc, hit.Status, hit.Points, hit.CashScore, hit.SMTPUsable, hit.Method, time.Now().UTC(), existingID); err != nil {
 			return Hit{}, err
 		}
 	} else if errors.Is(err, sql.ErrNoRows) {
-		result, err := tx.ExecContext(ctx, `INSERT INTO hits(crack_id,user_id,host,path,vuln,service,secret_redacted,secret_hash,secret_enc,status,points,cash_score,smtp_usable)
-VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, hit.CrackID, hit.UserID, hit.Host, hit.Path, hit.Vuln, hit.Service, hit.SecretRedacted, hit.SecretHash, hit.SecretEnc, hit.Status, hit.Points, hit.CashScore, hit.SMTPUsable)
+		result, err := tx.ExecContext(ctx, `INSERT INTO hits(crack_id,user_id,host,path,vuln,service,secret_redacted,secret_hash,secret_enc,status,points,cash_score,smtp_usable,method)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, hit.CrackID, hit.UserID, hit.Host, hit.Path, hit.Vuln, hit.Service, hit.SecretRedacted, hit.SecretHash, hit.SecretEnc, hit.Status, hit.Points, hit.CashScore, hit.SMTPUsable, hit.Method)
 		if err != nil {
 			return Hit{}, err
 		}
@@ -46,12 +46,12 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, hit.CrackID, hit.UserID, hit.Host, hit.Path,
 func scanHit(scanner interface{ Scan(...any) error }) (Hit, error) {
 	var h Hit
 	var smtp int
-	err := scanner.Scan(&h.ID, &h.CrackID, &h.UserID, &h.Host, &h.Path, &h.Vuln, &h.Service, &h.SecretRedacted, &h.SecretHash, &h.SecretEnc, &h.Status, &h.Points, &h.CashScore, &smtp, &h.FirstSeen, &h.LastSeen)
+	err := scanner.Scan(&h.ID, &h.CrackID, &h.UserID, &h.Host, &h.Path, &h.Vuln, &h.Service, &h.SecretRedacted, &h.SecretHash, &h.SecretEnc, &h.Status, &h.Points, &h.CashScore, &smtp, &h.Method, &h.FirstSeen, &h.LastSeen)
 	h.SMTPUsable = smtp != 0
 	return h, err
 }
 
-const hitColumns = "id,crack_id,user_id,host,path,vuln,service,secret_redacted,secret_hash,secret_enc,status,points,cash_score,smtp_usable,first_seen,last_seen"
+const hitColumns = "id,crack_id,user_id,host,path,vuln,service,secret_redacted,secret_hash,secret_enc,status,points,cash_score,smtp_usable,method,first_seen,last_seen"
 
 func (s *Store) HitByID(ctx context.Context, id, userID int64) (Hit, error) {
 	h, err := scanHit(s.db.QueryRowContext(ctx, "SELECT "+hitColumns+" FROM hits WHERE id=? AND (?=0 OR user_id=?)", id, userID, userID))

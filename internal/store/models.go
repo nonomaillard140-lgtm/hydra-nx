@@ -95,6 +95,7 @@ type Hit struct {
 	Points         int       `json:"points"`
 	CashScore      int       `json:"cash_score"`
 	SMTPUsable     bool      `json:"smtp_usable"`
+	Method         string    `json:"method"`
 	FirstSeen      time.Time `json:"first_seen"`
 	LastSeen       time.Time `json:"last_seen"`
 }

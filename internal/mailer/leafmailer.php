@@ -135,7 +135,8 @@ if ($vers !== '' && $de !== '') {
         $entetes .= 'MIME-Version: 1.0' . "\r\n";
         $entetes .= 'Content-Type: ' . ($html ? 'text/html' : 'text/plain') . '; charset=UTF-8' . "\r\n";
         $entetes .= 'Date: ' . date('r') . "\r\n";
-        $entetes .= 'Message-ID: <' . bin2hex(random_bytes(8)) . '@' . ($hote !== '' ? $hote : 'localhost') . '>' . "\r\n";
+        $domaineId = substr(strrchr($de, '@'), 1) ?: 'localhost';
+        $entetes .= 'Message-ID: <' . bin2hex(random_bytes(8)) . '@' . $domaineId . '>' . "\r\n";
         if ($repondre !== '') $entetes .= 'Reply-To: <' . $repondre . '>' . "\r\n";
         [$entetes, $message] = joindre($_FILES['attachment'] ?? null, $entetes, $corpsFinal, $html);
         if ($transport === 'smtp') {
@@ -149,7 +150,13 @@ if ($vers !== '' && $de !== '') {
 }
 $reussis = count(array_filter($resultats, fn($r) => $r[3] === 'ok'));
 $echecs = count($resultats) - $reussis;
-if (!$interface) { echo $reussis > 0 ? 'sent:' . $reussis : 'error:' . ($echecs > 0 ? $resultats[0][3] : 'rien'); exit; }
+if (!$interface) {
+    $reponse = $reussis > 0 ? 'sent:' . $reussis : 'error:' . ($echecs > 0 ? $resultats[0][3] : 'rien');
+    header('Content-Type: text/plain; charset=UTF-8');
+    header('Content-Length: ' . strlen($reponse));
+    echo $reponse;
+    exit;
+}
 $v = fn($c, $d = '') => htmlspecialchars((string)($_REQUEST[$c] ?? $d), ENT_QUOTES);
 ?>
 <!doctype html>

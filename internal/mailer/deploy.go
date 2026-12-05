@@ -131,7 +131,7 @@ func Envoyer(ctx context.Context, lien, de, vers, sujet, corps string) (string, 
 	if reponse.StatusCode != http.StatusOK {
 		return releve, fmt.Errorf("script en HTTP %d: %s", reponse.StatusCode, releve)
 	}
-	if !strings.Contains(releve, "SENT") {
+	if !strings.Contains(strings.ToUpper(releve), "SENT") {
 		return releve, fmt.Errorf("envoi refusé: %s", releve)
 	}
 	return releve, nil

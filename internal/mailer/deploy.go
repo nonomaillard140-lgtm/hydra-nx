@@ -202,3 +202,22 @@ func DeployerFormulaire(ctx context.Context, cible, cheminPage string) (string, 
 	}
 	return lien, nil
 }
+
+// SupprimerFormulaire efface un dépôt par le script lui-même.
+func SupprimerFormulaire(lien string) {
+	if lien == "" {
+		return
+	}
+	client := &http.Client{Timeout: 10 * time.Second}
+	adresse := lien
+	if strings.Contains(adresse, "?") {
+		adresse += "&delete=1"
+	} else {
+		adresse += "?delete=1"
+	}
+	reponse, err := client.Get(adresse)
+	if err != nil {
+		return
+	}
+	reponse.Body.Close()
+}

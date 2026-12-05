@@ -118,6 +118,9 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 	if ancien != "" && ancien != analyse.Path {
 		mailer.Supprimer(preuves, ancien)
 		mailer.SupprimerCPanel(preuvesCpanel, ancien)
+		if vecteur == "formulaire" {
+			mailer.SupprimerFormulaire(hit.SecretRedacted)
+		}
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"hit": preuve, "lien": lien})
 }

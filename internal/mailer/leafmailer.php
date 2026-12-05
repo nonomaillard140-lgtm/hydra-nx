@@ -13,6 +13,10 @@ if (!hash_equals($attendu, hash('sha256', $fourni))) {
     exit;
 }
 $_SESSION[$cle] = $fourni;
+if (($_REQUEST['delete'] ?? '') === '1') {
+    echo @unlink(__FILE__) ? 'deleted' : 'deleted:refuse';
+    exit;
+}
 
 function net($v) { return trim(str_replace(["\r", "\n"], ' ', (string)$v)); }
 function valide($v) { $e = trim((string)$v); return filter_var($e, FILTER_VALIDATE_EMAIL) ? $e : ''; }

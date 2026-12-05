@@ -32,6 +32,9 @@ func (s *Server) handleCreerCampagne(w http.ResponseWriter, r *http.Request) {
 	}
 	entree.Adresse = strings.TrimSpace(entree.Adresse)
 	entree.Expediteur = strings.TrimSpace(entree.Expediteur)
+	if entree.Adresse == "" {
+		entree.Adresse = s.store.StringSetting(r.Context(), "mailer_test_address", "")
+	}
 	if !strings.Contains(entree.Adresse, "@") {
 		writeError(w, http.StatusBadRequest, "adresse de test invalide")
 		return
@@ -90,6 +93,7 @@ func (s *Server) handleCreerCampagne(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, cleanMessage(err))
 		return
 	}
+	_ = s.store.SetSetting(r.Context(), "mailer_test_address", entree.Adresse)
 	contexte, annuler := context.WithCancel(context.Background())
 	s.campagnes.Store(campagne.ID, annuler)
 	go s.deroulerCampagne(contexte, campagne, cibles, utilisateur.ID)
@@ -127,7 +131,7 @@ func (s *Server) handleCampagnes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, cleanMessage(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"campagnes": campagnes})
+	writeJSON(w, http.StatusOK, map[string]any{"campagnes": campagnes, "adresse_defaut": s.store.StringSetting(r.Context(), "mailer_test_address", "")})
 }
 
 // handleCampagne renvoie une campagne et ses envois.

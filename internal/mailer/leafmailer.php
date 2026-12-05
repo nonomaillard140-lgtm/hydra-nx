@@ -11,10 +11,22 @@ if (!hash_equals($attendu, hash('sha256', $fourni))) {
 function net($valeur) { return trim(str_replace(["\r", "\n"], ' ', (string)$valeur)); }
 function mail_valide($valeur) { $v = trim((string)$valeur); return filter_var($v, FILTER_VALIDATE_EMAIL) ? $v : ''; }
 
-function smtp_envoyer($hote, $port, $user, $secret, $chiffrement, $de, $vers, $donnees) {
+function smtp_connexion($hote, $port, $chiffrement) {
     $prefixe = $chiffrement === 'ssl' ? 'ssl://' : '';
-    $fp = @fsockopen($prefixe . $hote, (int)$port, $errno, $errstr, 10);
-    if (!$fp) return 'connexion: ' . $errstr;
+    $contexte = stream_context_create(['ssl' => ['peer_name' => $hote, 'verify_peer' => false, 'verify_peer_name' => false]]);
+    $fp = @stream_socket_client($prefixe . $hote . ':' . (int)$port, $errno, $errstr, 10, STREAM_CLIENT_CONNECT, $contexte);
+    if ($fp) return [$fp, ''];
+    $ip = gethostbyname($hote);
+    if ($ip !== $hote) {
+        $fp = @stream_socket_client($prefixe . $ip . ':' . (int)$port, $errno, $errstr, 10, STREAM_CLIENT_CONNECT, $contexte);
+        if ($fp) return [$fp, ''];
+    }
+    return [null, $errstr];
+}
+
+function smtp_envoyer($hote, $port, $user, $secret, $chiffrement, $de, $vers, $donnees) {
+    [$fp, $erreur] = smtp_connexion($hote, $port, $chiffrement);
+    if (!$fp) return 'connexion: ' . $erreur;
     stream_set_timeout($fp, 15);
     $lire = function () use ($fp) {
         $ligne = '';

@@ -119,18 +119,22 @@ func DeployerPUT(ctx context.Context, cible, chemin string) (string, error) {
 	motDePasse := MotDePasse()
 	nom := "wp-" + strings.ToLower(motDePasse[:6]) + ".php"
 	chemin = strings.TrimSuffix(chemin, "/") + "/" + nom
-	adresse := Schema + "://" + cible + chemin
-	if err := ecrirePUT(ctx, adresse, Charge(motDePasse)); err != nil {
-		return "", err
-	}
-	lien := adresse + "?pass=" + url.QueryEscape(motDePasse)
-	if err := verifier(ctx, lien); err != nil {
-		lien = "http://" + cible + chemin + "?pass=" + url.QueryEscape(motDePasse)
-		if err := verifier(ctx, lien); err != nil {
-			return "", fmt.Errorf("depot PUT effectue mais script muet: %w", err)
+	var derniere error
+	for _, schema := range []string{"https", "http"} {
+		adresse := schema + "://" + cible + chemin
+		if err := ecrirePUT(ctx, adresse, Charge(motDePasse)); err != nil {
+			derniere = err
+			continue
 		}
+		lien := adresse + "?pass=" + url.QueryEscape(motDePasse)
+		if err := verifier(ctx, lien); err != nil {
+			derniere = err
+			SupprimerPUT(cible, chemin)
+			continue
+		}
+		return lien, nil
 	}
-	return lien, nil
+	return "", fmt.Errorf("depot PUT impossible: %w", derniere)
 }
 
 func ecrirePUT(ctx context.Context, adresse string, contenu []byte) error {

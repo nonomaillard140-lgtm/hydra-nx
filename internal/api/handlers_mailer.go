@@ -29,7 +29,7 @@ func parseVecteur(methode string) (vecteur, page string) {
 
 func vecteurConnu(vecteur string) bool {
 	switch vecteur {
-	case "ftp", "cpanel", "formulaire", "put":
+	case "ftp", "cpanel", "formulaire", "put", "elfinder", "kcfinder", "fckeditor":
 		return true
 	}
 	return false
@@ -105,6 +105,8 @@ func (s *Server) supprimerPreuve(preuve store.Hit, preuves, preuvesCpanel mailer
 		mailer.SupprimerCPanel(preuvesCpanel, chemin)
 	case "put":
 		mailer.SupprimerPUT(preuve.Host, chemin)
+	case "elfinder", "kcfinder", "fckeditor":
+		mailer.SupprimerEndpoint(preuve.Host, chemin, vecteur)
 	case "formulaire":
 		mailer.SupprimerFormulaire(preuve.SecretRedacted)
 	default:
@@ -266,6 +268,8 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 		lien, err = mailer.DeployerCPanel(ctxDepot, hit.Host, preuvesCpanel)
 	case "put":
 		lien, err = mailer.DeployerPUT(ctxDepot, hit.Host, page)
+	case "elfinder", "kcfinder", "fckeditor":
+		lien, err = mailer.DeployerEndpoint(ctxDepot, hit.Host, page, vecteur)
 	case "formulaire":
 		lien, err = mailer.DeployerFormulaire(ctxDepot, hit.Host, page)
 	}

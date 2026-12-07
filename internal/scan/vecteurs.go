@@ -9,12 +9,29 @@ import (
 
 	"hydra/internal/score"
 	"hydra/internal/store"
+	"hydra/internal/upload"
 )
 
 // decouvrirVecteurs sonde les moyens de depot sans identifiant.
 func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host string, base *url.URL) {
 	if s.putDisponible(ctx, base) {
 		s.enregistrerVecteur(ctx, crack, host, "put", "/", "PUT accepte sur la racine")
+	}
+	s.decouvrirEndpoints(ctx, crack, host, base)
+}
+
+// decouvrirEndpoints sonde les gestionnaires de fichiers connus.
+func (s *Scanner) decouvrirEndpoints(ctx context.Context, crack store.Crack, host string, base *url.URL) {
+	for _, endpoint := range upload.Endpoints {
+		adresse := base.Scheme + "://" + base.Host + endpoint.Chemin + "?" + endpoint.Requete
+		reponse, err := s.envoyerLimite(ctx, http.MethodGet, adresse, nil, nil, 512*1024)
+		if err != nil || reponse.Status < 200 || reponse.Status > 299 {
+			continue
+		}
+		if !upload.Reconnaitre(endpoint, reponse.Body) {
+			continue
+		}
+		s.enregistrerVecteur(ctx, crack, host, endpoint.Type, endpoint.Chemin, "gestionnaire "+endpoint.Type+" detecte")
 	}
 }
 

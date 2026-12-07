@@ -129,7 +129,7 @@ func DeployerPUT(ctx context.Context, cible, chemin string) (string, error) {
 		lien := adresse + "?pass=" + url.QueryEscape(motDePasse)
 		if err := verifier(ctx, lien); err != nil {
 			derniere = err
-			SupprimerPUT(cible, chemin)
+			supprimerPUT(cible, chemin, schema)
 			continue
 		}
 		return lien, nil
@@ -156,13 +156,9 @@ func ecrirePUT(ctx context.Context, adresse string, contenu []byte) error {
 	return nil
 }
 
-// SupprimerPUT retire un depot ecrit par PUT.
-func SupprimerPUT(cible, chemin string) {
-	if chemin == "" {
-		return
-	}
+func supprimerPUT(cible, chemin, schema string) {
 	client := &http.Client{Timeout: 10 * time.Second}
-	demande, err := http.NewRequest(http.MethodDelete, Schema+"://"+cible+chemin, nil)
+	demande, err := http.NewRequest(http.MethodDelete, schema+"://"+cible+chemin, nil)
 	if err != nil {
 		return
 	}
@@ -171,6 +167,16 @@ func SupprimerPUT(cible, chemin string) {
 		return
 	}
 	reponse.Body.Close()
+}
+
+// SupprimerPUT retire un depot ecrit par PUT, en TLS puis en clair.
+func SupprimerPUT(cible, chemin string) {
+	if chemin == "" {
+		return
+	}
+	for _, schema := range []string{"https", "http"} {
+		supprimerPUT(cible, chemin, schema)
+	}
 }
 
 // Envoyer déclenche un envoi via le lien d'un mailer déployé.

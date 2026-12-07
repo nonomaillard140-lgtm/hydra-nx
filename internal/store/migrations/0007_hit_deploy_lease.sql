@@ -1,0 +1,2 @@
+ALTER TABLE hits ADD COLUMN deploying_at DATETIME;
+ALTER TABLE hits ADD COLUMN deploying_token TEXT NOT NULL DEFAULT '';

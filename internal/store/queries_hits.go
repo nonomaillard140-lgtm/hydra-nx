@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/csv"
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -310,4 +311,25 @@ WHERE (?=0 OR user_id=?) AND crack_id=? AND host=? ORDER BY id DESC`, userID, us
 		hits = append(hits, h)
 	}
 	return hits, rows.Err()
+}
+
+// AcquiertDeploy pose un bail de depot sur l'hote du hit. Renvoie false si un
+// bail encore valide existe deja pour cet hote.
+func (s *Store) AcquiertDeploy(ctx context.Context, hitID int64, host, token string, bail time.Duration) (bool, error) {
+	resultat, err := s.db.ExecContext(ctx, `UPDATE hits SET deploying_at=CURRENT_TIMESTAMP, deploying_token=?
+WHERE id=? AND NOT EXISTS (
+  SELECT 1 FROM hits autre
+  WHERE autre.host=? AND autre.deploying_at IS NOT NULL AND autre.deploying_at >= datetime('now', ?))`,
+		token, hitID, host, fmt.Sprintf("-%d seconds", int(bail.Seconds())))
+	if err != nil {
+		return false, err
+	}
+	modifies, err := resultat.RowsAffected()
+	return modifies == 1, err
+}
+
+// LibereDeploy rend le bail, a condition d'en etre le detenteur.
+func (s *Store) LibereDeploy(ctx context.Context, token string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE hits SET deploying_at=NULL, deploying_token='' WHERE deploying_token=?", token)
+	return err
 }

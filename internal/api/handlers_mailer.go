@@ -2,13 +2,14 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"hydra/internal/mailer"
@@ -16,43 +17,10 @@ import (
 	"hydra/internal/store"
 )
 
-const delaiDepot = 150 * time.Second
-
-// verrouParID serialise les depots concurrents sur un meme hit.
-type verrouParID struct {
-	mu    sync.Mutex
-	entre map[int64]*verrouEntree
-}
-
-type verrouEntree struct {
-	mu   sync.Mutex
-	refs int
-}
-
-func (v *verrouParID) verrouiller(id int64) func() {
-	v.mu.Lock()
-	if v.entre == nil {
-		v.entre = make(map[int64]*verrouEntree)
-	}
-	e := v.entre[id]
-	if e == nil {
-		e = &verrouEntree{}
-		v.entre[id] = e
-	}
-	e.refs++
-	v.mu.Unlock()
-
-	e.mu.Lock()
-	return func() {
-		e.mu.Unlock()
-		v.mu.Lock()
-		e.refs--
-		if e.refs == 0 {
-			delete(v.entre, id)
-		}
-		v.mu.Unlock()
-	}
-}
+const (
+	delaiDepot = 150 * time.Second
+	bailDeploy = 5 * time.Minute
+)
 
 func parseVecteur(methode string) (vecteur, page string) {
 	vecteur, page, _ = strings.Cut(methode, ":")
@@ -156,6 +124,15 @@ func (s *Server) mailerPrecedent(ctx context.Context, proprietaire int64, host s
 	return store.Hit{}, false
 }
 
+// jeton identifie le detenteur d'un bail de depot.
+func jeton() string {
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		return fmt.Sprintf("%x", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(buf)
+}
+
 // handleHitMailer dépose un mailer sur l'hôte de la preuve, via les identifiants
 // FTP présents dans la même exposition.
 func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
@@ -167,14 +144,29 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	liberer := s.verrous.verrouiller(id)
-	defer liberer()
-
 	hit, err := s.store.HitByID(r.Context(), id, proprietaire)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "preuve introuvable")
 		return
 	}
+
+	token := jeton()
+	pris, err := s.store.AcquiertDeploy(r.Context(), id, hit.Host, token, bailDeploy)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, cleanMessage(err))
+		return
+	}
+	if !pris {
+		writeError(w, http.StatusConflict, "un depot est deja en cours sur cet hote")
+		return
+	}
+	defer func() {
+		ctx, annuler := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+		defer annuler()
+		if err := s.store.LibereDeploy(ctx, token); err != nil {
+			log.Printf("mailer: liberation du bail %s impossible: %v", token, err)
+		}
+	}()
 
 	freres, err := s.store.HitsByCrack(r.Context(), proprietaire, hit.CrackID, hit.Host)
 	if err != nil {

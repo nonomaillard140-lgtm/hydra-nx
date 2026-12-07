@@ -1,10 +1,6 @@
 package api
 
-import (
-	"sync"
-	"sync/atomic"
-	"testing"
-)
+import "testing"
 
 func TestValiderLien(t *testing.T) {
 	cas := []struct {
@@ -57,33 +53,16 @@ func TestSecretInteressant(t *testing.T) {
 	}
 }
 
-func TestVerrouSerialise(t *testing.T) {
-	var v verrouParID
-	var actifs, maximum int32
-	var wg sync.WaitGroup
-	for i := 0; i < 32; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			liberer := v.verrouiller(7)
-			courant := atomic.AddInt32(&actifs, 1)
-			for {
-				vu := atomic.LoadInt32(&maximum)
-				if courant <= vu || atomic.CompareAndSwapInt32(&maximum, vu, courant) {
-					break
-				}
-			}
-			atomic.AddInt32(&actifs, -1)
-			liberer()
-		}()
-	}
-	wg.Wait()
-	if maximum != 1 {
-		t.Fatalf("sections critiques simultanees: %d", maximum)
-	}
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if len(v.entre) != 0 {
-		t.Fatalf("entrees residuelles: %d", len(v.entre))
+func TestJetonUnique(t *testing.T) {
+	vus := make(map[string]bool, 200)
+	for i := 0; i < 200; i++ {
+		j := jeton()
+		if len(j) != 16 {
+			t.Fatalf("jeton de longueur %d: %q", len(j), j)
+		}
+		if vus[j] {
+			t.Fatalf("jeton en double: %q", j)
+		}
+		vus[j] = true
 	}
 }

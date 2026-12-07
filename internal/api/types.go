@@ -34,7 +34,6 @@ type Server struct {
 	started      time.Time
 	limiter      *rateLimiter
 	campagnes    sync.Map
-	verrous      verrouParID
 }
 
 func NewServer(st *store.Store, authService *auth.Service, scheduler *scan.Scheduler, secureCookie bool) *Server {

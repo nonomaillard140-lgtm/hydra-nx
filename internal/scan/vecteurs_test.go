@@ -50,3 +50,67 @@ func TestPutRefuse(t *testing.T) {
 		t.Fatal("PUT accepte a tort")
 	}
 }
+
+func bancVecteur(t *testing.T) (*Scanner, store.Crack) {
+	t.Helper()
+	scanner := scannerTest(t)
+	ctx := context.Background()
+	user, err := scanner.store.CreateUser(ctx, "vecteur@example.com", "vecteur", "x", "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := scanner.store.CreateList(ctx, user.ID, "banc", "L7", []string{"127.0.0.1"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := scanner.store.CreatePath(ctx, user.ID, "/.env", []string{"/.env"}, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	crack, err := scanner.store.CreateCrack(ctx, user.ID, list.ID, path.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return scanner, crack
+}
+
+func TestDecouvrirEndpoints(t *testing.T) {
+	serveur := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/elfinder/php/connector.minimal.php" {
+			_, _ = w.Write([]byte(`{"cwd":"/","uplMaxSize":"2M"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer serveur.Close()
+	scanner, crack := bancVecteur(t)
+	base, _ := url.Parse(serveur.URL)
+	scanner.decouvrirEndpoints(context.Background(), crack, base.Host, base)
+	hits, err := scanner.store.Hits(context.Background(), crack.UserID, "upload", "", base.Host, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 {
+		t.Fatalf("hits inattendus: %d", len(hits))
+	}
+	if hits[0].Method != "elfinder:/elfinder/php/connector.minimal.php" {
+		t.Fatalf("methode inattendue: %q", hits[0].Method)
+	}
+}
+
+func TestDecouvrirEndpointsSansSignature(t *testing.T) {
+	serveur := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<html>page quelconque</html>`))
+	}))
+	defer serveur.Close()
+	scanner, crack := bancVecteur(t)
+	base, _ := url.Parse(serveur.URL)
+	scanner.decouvrirEndpoints(context.Background(), crack, base.Host, base)
+	hits, err := scanner.store.Hits(context.Background(), crack.UserID, "upload", "", base.Host, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 0 {
+		t.Fatalf("hits inattendus: %d", len(hits))
+	}
+}

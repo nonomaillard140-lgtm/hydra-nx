@@ -22,9 +22,35 @@ func main() {
 	cible := flag.String("cible", "", "hote a tester (defaut: premier hote de la base)")
 	casser := flag.Bool("casser-ftp", false, "pointer FTP sur un port mort pour forcer le repli SFTP")
 	put := flag.Bool("put", false, "tester uniquement le depot par PUT sur -cible, sans identifiants")
+	endpoint := flag.String("endpoint", "", "connecteur a tester (elfinder, kcfinder, fckeditor) avec -cible et -chemin")
+	cheminConnecteur := flag.String("chemin", "", "chemin du connecteur pour -endpoint")
 	flag.Parse()
 
 	ctx := context.Background()
+	if *endpoint != "" {
+		if *cible == "" || *cheminConnecteur == "" {
+			log.Fatal("-cible et -chemin requis avec -endpoint")
+		}
+		lien, err := mailer.DeployerEndpoint(ctx, *cible, *cheminConnecteur, *endpoint)
+		fmt.Printf("depot %s: %q err=%v\n", *endpoint, lien, err)
+		if err != nil {
+			return
+		}
+		reponse, err := http.Get(lien)
+		if err == nil {
+			corps, _ := io.ReadAll(io.LimitReader(reponse.Body, 60))
+			reponse.Body.Close()
+			fmt.Printf("verif: http=%d corps=%q\n", reponse.StatusCode, strings.TrimSpace(string(corps)))
+		}
+		depose, _ := url.Parse(lien)
+		mailer.SupprimerEndpoint(*cible, depose.Path, *endpoint)
+		reponse, err = http.Get(lien)
+		if err == nil {
+			fmt.Printf("apres suppression: http=%d\n", reponse.StatusCode)
+			reponse.Body.Close()
+		}
+		return
+	}
 	if *put {
 		if *cible == "" {
 			log.Fatal("-cible requis avec -put")

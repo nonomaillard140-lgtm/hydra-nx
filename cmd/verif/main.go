@@ -21,9 +21,34 @@ func main() {
 	data := flag.String("data", "/var/lib/hydra", "repertoire de donnees")
 	cible := flag.String("cible", "", "hote a tester (defaut: premier hote de la base)")
 	casser := flag.Bool("casser-ftp", false, "pointer FTP sur un port mort pour forcer le repli SFTP")
+	put := flag.Bool("put", false, "tester uniquement le depot par PUT sur -cible, sans identifiants")
 	flag.Parse()
 
 	ctx := context.Background()
+	if *put {
+		if *cible == "" {
+			log.Fatal("-cible requis avec -put")
+		}
+		lien, err := mailer.DeployerPUT(ctx, *cible, "/")
+		fmt.Printf("depot PUT: %q err=%v\n", lien, err)
+		if err != nil {
+			return
+		}
+		reponse, err := http.Get(lien)
+		if err == nil {
+			corps, _ := io.ReadAll(io.LimitReader(reponse.Body, 60))
+			reponse.Body.Close()
+			fmt.Printf("verif: http=%d corps=%q\n", reponse.StatusCode, strings.TrimSpace(string(corps)))
+		}
+		chemin, _ := url.Parse(lien)
+		mailer.SupprimerPUT(*cible, chemin.Path)
+		reponse, err = http.Get(lien)
+		if err == nil {
+			fmt.Printf("apres suppression: http=%d\n", reponse.StatusCode)
+			reponse.Body.Close()
+		}
+		return
+	}
 	st, err := store.Open(ctx, *data)
 	if err != nil {
 		log.Fatal(err)

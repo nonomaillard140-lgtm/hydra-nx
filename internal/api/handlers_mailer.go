@@ -29,7 +29,7 @@ func parseVecteur(methode string) (vecteur, page string) {
 
 func vecteurConnu(vecteur string) bool {
 	switch vecteur {
-	case "ftp", "cpanel", "formulaire":
+	case "ftp", "cpanel", "formulaire", "put":
 		return true
 	}
 	return false
@@ -103,6 +103,8 @@ func (s *Server) supprimerPreuve(preuve store.Hit, preuves, preuvesCpanel mailer
 		mailer.Supprimer(preuves, chemin)
 	case "cpanel":
 		mailer.SupprimerCPanel(preuvesCpanel, chemin)
+	case "put":
+		mailer.SupprimerPUT(preuve.Host, chemin)
 	case "formulaire":
 		mailer.SupprimerFormulaire(preuve.SecretRedacted)
 	default:
@@ -221,6 +223,9 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 			vecteur = "ftp"
 		case hoteCpanel != "" && utilisateurCpanel != "" && secretCpanel != "":
 			vecteur = "cpanel"
+		case hote != "":
+			utilisateurFTP, secret = "anonymous", "anonymous@hydra.invalid"
+			vecteur = "ftp"
 		case hit.Path != "":
 			vecteur = "formulaire"
 		}
@@ -259,6 +264,8 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 		lien, err = mailer.Deployer(ctxDepot, hit.Host, preuves)
 	case "cpanel":
 		lien, err = mailer.DeployerCPanel(ctxDepot, hit.Host, preuvesCpanel)
+	case "put":
+		lien, err = mailer.DeployerPUT(ctxDepot, hit.Host, page)
 	case "formulaire":
 		lien, err = mailer.DeployerFormulaire(ctxDepot, hit.Host, page)
 	}

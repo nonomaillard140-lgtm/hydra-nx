@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -229,6 +230,7 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 		return
 	}
 	s.jsIntel(ctx, crack, base, target, stats)
+	s.decouvrirVecteurs(ctx, crack, target, base)
 	variants := fuzz.VariantPaths(pathConfig.Raw)
 	if s.store.StringSetting(ctx, "variants_extended", "false") == "true" {
 		variants = fuzz.VariantsExtended(pathConfig.Raw)
@@ -347,6 +349,10 @@ func (s *Scanner) get(ctx context.Context, requestURL string) (fuzz.Response, er
 }
 
 func (s *Scanner) getLimite(ctx context.Context, requestURL string, limite int64) (fuzz.Response, error) {
+	return s.envoyerLimite(ctx, http.MethodGet, requestURL, nil, nil, limite)
+}
+
+func (s *Scanner) envoyerLimite(ctx context.Context, methode, requestURL string, corps []byte, entetes map[string]string, limite int64) (fuzz.Response, error) {
 	parsed, err := url.Parse(requestURL)
 	if err != nil {
 		return fuzz.Response{}, err
@@ -358,12 +364,19 @@ func (s *Scanner) getLimite(ctx context.Context, requestURL string, limite int64
 	defer release()
 	var lastErr error
 	for attempt := 0; attempt < 3; attempt++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
+		var lecteur io.Reader
+		if corps != nil {
+			lecteur = bytes.NewReader(corps)
+		}
+		req, err := http.NewRequestWithContext(ctx, methode, requestURL, lecteur)
 		if err != nil {
 			return fuzz.Response{}, err
 		}
 		req.Header.Set("User-Agent", "Hydra-Defensive-Scanner/1.0")
 		req.Header.Set("Accept", "text/plain,application/json,text/html;q=0.8")
+		for cle, valeur := range entetes {
+			req.Header.Set(cle, valeur)
+		}
 		if s.store.StringSetting(ctx, "waf_bypass", "false") == "true" {
 			req.Header.Set("X-Forwarded-For", "127.0.0.1")
 			req.Header.Set("X-Originating-IP", "127.0.0.1")

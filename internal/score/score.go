@@ -21,6 +21,8 @@ func Score(vuln, service string, findings int) Result {
 		points = 25
 	case "uafr-file-read":
 		points = 70
+	case "upload-endpoint":
+		points = 60
 	case "mailer-php":
 		points = 50
 	case "nvca-config-access":

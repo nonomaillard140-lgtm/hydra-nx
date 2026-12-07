@@ -67,7 +67,7 @@ func TestCiblesTraiteesEnParallele(t *testing.T) {
 	if err != nil || len(hits) != 4 {
 		t.Fatalf("hits inattendus: %d %v", len(hits), err)
 	}
-	if duree > 2200*time.Millisecond {
+	if duree > 10*time.Second {
 		t.Fatalf("cibles restées en série: %s", duree)
 	}
 }

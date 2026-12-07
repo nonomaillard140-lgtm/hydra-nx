@@ -76,6 +76,15 @@ func (s *Stats) IncHits(n int) { s.mu.Lock(); s.Hits += n; s.mu.Unlock() }
 func (s *Stats) IncEndpoints(n int) { s.mu.Lock(); s.Endpoints += n; s.mu.Unlock() }
 func (s *Stats) SetTargets(n int)   { s.mu.Lock(); s.Targets = n; s.mu.Unlock() }
 
+// MarshalJSON serialise les compteurs en prenant le verrou : une ecriture
+// concurrente (IncRequests, IncHits, ...) ne peut plus etre lue a moitie.
+func (s *Stats) MarshalJSON() ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	type sansVerrou Stats
+	return json.Marshal((*sansVerrou)(s))
+}
+
 func NewScanner(st *store.Store, timeout time.Duration, hostLimit int) *Scanner {
 	transport := &http.Transport{
 		Proxy:               http.ProxyFromEnvironment,

@@ -8,7 +8,7 @@ import (
 	"hydra/internal/store"
 )
 
-func preparerBail(t *testing.T) (*store.Store, int64) {
+func preparerBail(t *testing.T) (*store.Store, store.User, store.Crack, int64) {
 	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(ctx, t.TempDir())
@@ -40,40 +40,76 @@ func preparerBail(t *testing.T) (*store.Store, int64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return st, hit.ID
+	return st, user, crack, hit.ID
 }
 
 func TestBailDeploy(t *testing.T) {
 	ctx := context.Background()
-	st, id := preparerBail(t)
+	st, _, _, id := preparerBail(t)
 
-	pris, err := st.AcquiertDeploy(ctx, id, "h.test", "un", 5*time.Minute)
+	pris, err := st.AcquiertDeploy(ctx, id, "h.test", "un", 5*time.Minute, false)
 	if err != nil || !pris {
 		t.Fatalf("premier bail: %v %v", pris, err)
 	}
-	pris, err = st.AcquiertDeploy(ctx, id, "h.test", "deux", 5*time.Minute)
+	pris, err = st.AcquiertDeploy(ctx, id, "h.test", "deux", 5*time.Minute, false)
 	if err != nil || pris {
 		t.Fatalf("second bail accepte a tort: %v %v", pris, err)
 	}
 	if err := st.LibereDeploy(ctx, "deux"); err != nil {
 		t.Fatal(err)
 	}
-	pris, _ = st.AcquiertDeploy(ctx, id, "h.test", "trois", 5*time.Minute)
+	pris, _ = st.AcquiertDeploy(ctx, id, "h.test", "trois", 5*time.Minute, false)
 	if pris {
 		t.Fatal("liberation par un non-detenteur acceptee")
 	}
 	if err := st.LibereDeploy(ctx, "un"); err != nil {
 		t.Fatal(err)
 	}
-	pris, err = st.AcquiertDeploy(ctx, id, "h.test", "trois", 5*time.Minute)
+	pris, err = st.AcquiertDeploy(ctx, id, "h.test", "trois", 5*time.Minute, false)
 	if err != nil || !pris {
 		t.Fatalf("bail apres liberation: %v %v", pris, err)
 	}
 	if _, err := st.DB().ExecContext(ctx, "UPDATE hits SET deploying_at=datetime('now','-10 minutes') WHERE id=?", id); err != nil {
 		t.Fatal(err)
 	}
-	pris, err = st.AcquiertDeploy(ctx, id, "h.test", "quatre", 5*time.Minute)
+	pris, err = st.AcquiertDeploy(ctx, id, "h.test", "quatre", 5*time.Minute, false)
 	if err != nil || !pris {
 		t.Fatalf("bail expire non repris: %v %v", pris, err)
+	}
+}
+
+func TestBailForce(t *testing.T) {
+	ctx := context.Background()
+	st, user, crack, id := preparerBail(t)
+	autre, err := st.UpsertHit(ctx, store.Hit{CrackID: crack.ID, UserID: user.ID, Host: "h.test", Path: "/x",
+		Vuln: "env_exposure", Service: "generic", SecretRedacted: "B=2", SecretHash: "empreinte-autre", Status: "valid"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pris, err := st.AcquiertDeploy(ctx, autre.ID, "h.test", "un", 5*time.Minute, false)
+	if err != nil || !pris {
+		t.Fatalf("bail initial: %v %v", pris, err)
+	}
+	pris, err = st.AcquiertDeploy(ctx, id, "h.test", "deux", 5*time.Minute, true)
+	if err != nil || !pris {
+		t.Fatalf("forcage refuse: %v %v", pris, err)
+	}
+	var restants int
+	if err := st.DB().QueryRowContext(ctx, "SELECT COUNT(1) FROM hits WHERE deploying_at IS NOT NULL").Scan(&restants); err != nil {
+		t.Fatal(err)
+	}
+	if restants != 1 {
+		t.Fatalf("baux residuels apres forcage: %d", restants)
+	}
+	pris, _ = st.AcquiertDeploy(ctx, autre.ID, "h.test", "trois", 5*time.Minute, false)
+	if pris {
+		t.Fatal("l'hote reste accessible apres forcage")
+	}
+	if err := st.LibereDeploy(ctx, "deux"); err != nil {
+		t.Fatal(err)
+	}
+	pris, _ = st.AcquiertDeploy(ctx, autre.ID, "h.test", "trois", 5*time.Minute, false)
+	if !pris {
+		t.Fatal("bail force non rendu")
 	}
 }

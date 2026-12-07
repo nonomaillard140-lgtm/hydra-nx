@@ -313,19 +313,34 @@ WHERE (?=0 OR user_id=?) AND crack_id=? AND host=? ORDER BY id DESC`, userID, us
 	return hits, rows.Err()
 }
 
-// AcquiertDeploy pose un bail de depot sur l'hote du hit. Renvoie false si un
-// bail encore valide existe deja pour cet hote.
-func (s *Store) AcquiertDeploy(ctx context.Context, hitID int64, host, token string, bail time.Duration) (bool, error) {
-	resultat, err := s.db.ExecContext(ctx, `UPDATE hits SET deploying_at=CURRENT_TIMESTAMP, deploying_token=?
+// AcquiertDeploy pose un bail de depot sur l'hote du hit. Sans force, renvoie
+// false si un bail encore valide existe deja pour cet hote. Avec force, tous
+// les baux de l'hote sont ecrases.
+func (s *Store) AcquiertDeploy(ctx context.Context, hitID int64, host, token string, bail time.Duration, force bool) (bool, error) {
+	if !force {
+		resultat, err := s.db.ExecContext(ctx, `UPDATE hits SET deploying_at=CURRENT_TIMESTAMP, deploying_token=?
 WHERE id=? AND NOT EXISTS (
   SELECT 1 FROM hits autre
   WHERE autre.host=? AND autre.deploying_at IS NOT NULL AND autre.deploying_at >= datetime('now', ?))`,
-		token, hitID, host, fmt.Sprintf("-%d seconds", int(bail.Seconds())))
+			token, hitID, host, fmt.Sprintf("-%d seconds", int(bail.Seconds())))
+		if err != nil {
+			return false, err
+		}
+		modifies, err := resultat.RowsAffected()
+		return modifies == 1, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
-	modifies, err := resultat.RowsAffected()
-	return modifies == 1, err
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "UPDATE hits SET deploying_at=NULL, deploying_token='' WHERE host=? AND deploying_token<>'' AND deploying_token<>?", host, token); err != nil {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE hits SET deploying_at=CURRENT_TIMESTAMP, deploying_token=? WHERE id=?", token, hitID); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
 }
 
 // LibereDeploy rend le bail, a condition d'en etre le detenteur.

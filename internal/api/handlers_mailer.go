@@ -150,14 +150,15 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	forcer := r.URL.Query().Get("force") == "1"
 	token := jeton()
-	pris, err := s.store.AcquiertDeploy(r.Context(), id, hit.Host, token, bailDeploy)
+	pris, err := s.store.AcquiertDeploy(r.Context(), id, hit.Host, token, bailDeploy, forcer)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, cleanMessage(err))
 		return
 	}
 	if !pris {
-		writeError(w, http.StatusConflict, "un depot est deja en cours sur cet hote")
+		writeError(w, http.StatusConflict, "un depot est deja en cours sur cet hote (relancer avec force=1)")
 		return
 	}
 	defer func() {
@@ -294,7 +295,11 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 		s.supprimerPreuve(ancien, preuves, preuvesCpanel)
 	}
 
-	_ = s.store.Audit(r.Context(), utilisateur.ID, "mailer.depot", hit.Host, `{"methode":"`+methode+`"}`)
+	meta := `{"methode":"` + methode + `"}`
+	if forcer {
+		meta = `{"methode":"` + methode + `","force":true}`
+	}
+	_ = s.store.Audit(r.Context(), utilisateur.ID, "mailer.depot", hit.Host, meta)
 	writeJSON(w, http.StatusCreated, map[string]any{"hit": preuve, "lien": lien})
 }
 

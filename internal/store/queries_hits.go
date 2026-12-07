@@ -292,3 +292,22 @@ func (s *Store) HitCountSince(ctx context.Context, since time.Time) (int64, erro
 	err := s.db.QueryRowContext(ctx, "SELECT COUNT(1) FROM hits WHERE last_seen>=?", since).Scan(&count)
 	return count, err
 }
+
+// HitsByCrack retourne les expositions d'une crack sur un hôte, pour un propriétaire.
+func (s *Store) HitsByCrack(ctx context.Context, userID, crackID int64, host string) ([]Hit, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+hitColumns+` FROM hits
+WHERE (?=0 OR user_id=?) AND crack_id=? AND host=? ORDER BY id DESC`, userID, userID, crackID, host)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	hits := make([]Hit, 0)
+	for rows.Next() {
+		h, err := scanHit(rows)
+		if err != nil {
+			return nil, err
+		}
+		hits = append(hits, h)
+	}
+	return hits, rows.Err()
+}

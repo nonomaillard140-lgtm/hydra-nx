@@ -42,6 +42,7 @@ import (
 	"hydra/internal/subdomains"
 	"hydra/internal/tlsfp"
 	"hydra/internal/uafr"
+	"hydra/internal/upload"
 )
 
 type Scanner struct {
@@ -255,6 +256,11 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 			continue
 		}
 		stats.IncDivergent()
+		if baseURL, err := url.Parse(requestURL); err == nil {
+			if len(upload.Chercher(response.Body, baseURL)) > 0 {
+				s.enregistrerVecteur(ctx, crack, target, "formulaire", variant, "formulaire d'envoi de fichier")
+			}
+		}
 		exposure, ok := extract.Detect(pathConfig.Raw, response.Body)
 		if !ok || exposure.Confidence < 55 {
 			continue

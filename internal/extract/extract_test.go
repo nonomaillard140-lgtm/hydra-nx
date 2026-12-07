@@ -62,3 +62,27 @@ func TestIdentifiantUtilisateurConserve(t *testing.T) {
 		t.Fatalf("identifiant perdu: %d", len(findings))
 	}
 }
+
+func TestEnvRetientFTPetCPanel(t *testing.T) {
+	corps := []byte("FTP_HOST=ftp.acme.fr\nFTP_USER=u\nFTP_PASS=p\nCPANEL_HOST=c.acme.fr\nCPANEL_USER=u2\nCPANEL_PASS=p2\n")
+	vus := map[string]bool{}
+	for _, f := range ParseEnv(corps) {
+		vus[f.Variable] = true
+	}
+	for _, nom := range []string{"FTP_HOST", "FTP_USER", "FTP_PASS", "CPANEL_HOST", "CPANEL_USER", "CPANEL_PASS"} {
+		if !vus[nom] {
+			t.Errorf("%s perdu par le filtre", nom)
+		}
+	}
+}
+
+func TestWPConfigRetientFTP(t *testing.T) {
+	corps := []byte("define('FTP_HOST','ftp.acme.fr'); define('FTP_USER','u'); define('FTP_PASS','p');")
+	vus := map[string]bool{}
+	for _, f := range ParseWPConfig(corps) {
+		vus[f.Variable] = true
+	}
+	if !vus["FTP_HOST"] || !vus["FTP_PASS"] {
+		t.Fatalf("constantes FTP perdues: %v", vus)
+	}
+}

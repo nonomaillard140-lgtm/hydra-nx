@@ -129,9 +129,10 @@ func ParseEnv(body []byte) []Finding {
 		}
 		upper := strings.ToUpper(key)
 		if !(strings.Contains(upper, "KEY") || strings.Contains(upper, "SECRET") || strings.Contains(upper, "TOKEN") ||
-			strings.Contains(upper, "PASSWORD") || strings.Contains(upper, "PASSWD") || strings.Contains(upper, "USER") ||
+			strings.Contains(upper, "PASS") || strings.Contains(upper, "USER") || strings.Contains(upper, "HOST") ||
 			strings.Contains(upper, "DATABASE_URL") || strings.HasPrefix(upper, "MAIL_") || strings.HasPrefix(upper, "AWS_") ||
-			strings.HasSuffix(upper, "_ID") || strings.HasSuffix(upper, "_TENANT") || strings.HasPrefix(upper, "FTP_")) {
+			strings.HasSuffix(upper, "_ID") || strings.HasSuffix(upper, "_TENANT") || strings.HasPrefix(upper, "FTP_") ||
+			strings.HasPrefix(upper, "SFTP_") || strings.HasPrefix(upper, "SSH_") || strings.HasPrefix(upper, "CPANEL_")) {
 			continue
 		}
 		if _, ok := seen[key]; ok {
@@ -157,7 +158,8 @@ func ParseWPConfig(body []byte) []Finding {
 		if value == "" || IsPublicExample(value) {
 			continue
 		}
-		if strings.Contains(key, "DB_") || strings.Contains(key, "KEY") || strings.Contains(key, "SALT") || strings.Contains(key, "PASSWORD") {
+		if strings.Contains(key, "DB_") || strings.Contains(key, "KEY") || strings.Contains(key, "SALT") || strings.Contains(key, "PASSWORD") ||
+			strings.HasPrefix(key, "FTP_") || strings.HasPrefix(key, "CPANEL_") || strings.HasPrefix(key, "SFTP_") {
 			findings = append(findings, newFinding(key, value))
 		}
 	}

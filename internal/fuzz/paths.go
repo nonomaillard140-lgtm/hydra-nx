@@ -28,6 +28,19 @@ func Corpus() []CorpusEntry {
 		{Raw: "/config.json.bak", Tags: "configuration,sauvegarde"},
 		{Raw: "/assets/index.js.map", Tags: "sourcemap,code_source"},
 		{Raw: "/server-status", Tags: "debug,apache"},
+		{Raw: "/wp-config.php", Tags: "wordpress,configuration"},
+		{Raw: "/wp-config.php.save", Tags: "wordpress,sauvegarde"},
+		{Raw: "/config.php.bak", Tags: "configuration,sauvegarde"},
+		{Raw: "/.env.local", Tags: "configuration,secrets"},
+		{Raw: "/.env.production", Tags: "configuration,secrets"},
+		{Raw: "/upload.php", Tags: "upload,envoi"},
+		{Raw: "/uploads/", Tags: "upload,envoi"},
+		{Raw: "/admin/upload.php", Tags: "upload,envoi"},
+		{Raw: "/filemanager/", Tags: "upload,gestionnaire"},
+		{Raw: "/elfinder/", Tags: "upload,gestionnaire"},
+		{Raw: "/ckeditor/", Tags: "upload,editeur"},
+		{Raw: "/tinymce/", Tags: "upload,editeur"},
+		{Raw: "/wp-content/uploads/", Tags: "upload,wordpress"},
 	}
 }
 

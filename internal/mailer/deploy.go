@@ -11,6 +11,7 @@ import (
 
 	"hydra/internal/cpanel"
 	"hydra/internal/ftp"
+	"hydra/internal/sftp"
 	"hydra/internal/upload"
 )
 
@@ -37,7 +38,11 @@ func Deployer(ctx context.Context, cible string, preuves Preuves) (string, error
 	if err != nil {
 		chemin, err = ftp.Deposer(preuves.Hote, preuves.Utilisateur, preuves.Secret, false, nom, contenu)
 		if err != nil {
-			return "", err
+			erreurFTP := err
+			chemin, err = sftp.Deposer(preuves.Hote, preuves.Utilisateur, preuves.Secret, nom, contenu)
+			if err != nil {
+				return "", fmt.Errorf("ftp (%v) puis sftp (%w)", erreurFTP, err)
+			}
 		}
 	}
 	lien := Schema + "://" + cible + chemin + "?pass=" + url.QueryEscape(motDePasse)
@@ -101,7 +106,10 @@ func Supprimer(preuves Preuves, chemin string) {
 	if ftp.Supprimer(preuves.Hote, preuves.Utilisateur, preuves.Secret, true, chemin) == nil {
 		return
 	}
-	_ = ftp.Supprimer(preuves.Hote, preuves.Utilisateur, preuves.Secret, false, chemin)
+	if ftp.Supprimer(preuves.Hote, preuves.Utilisateur, preuves.Secret, false, chemin) == nil {
+		return
+	}
+	_ = sftp.Supprimer(preuves.Hote, preuves.Utilisateur, preuves.Secret, chemin)
 }
 
 // Envoyer déclenche un envoi via le lien d'un mailer déployé.

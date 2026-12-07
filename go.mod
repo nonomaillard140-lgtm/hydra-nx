@@ -5,6 +5,8 @@ go 1.26.0
 
 require (
 	github.com/go-chi/chi/v5 v5.1.0
+	github.com/pkg/sftp v1.13.13
+	github.com/refraction-networking/utls v1.8.2
 	golang.org/x/crypto v0.60.0
 	modernc.org/sqlite v1.34.4
 )
@@ -18,8 +20,6 @@ require (
 	github.com/kr/fs v0.1.0 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/ncruces/go-strftime v0.1.9 // indirect
-	github.com/pkg/sftp v1.13.13 // indirect
-	github.com/refraction-networking/utls v1.8.2 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	modernc.org/gc/v3 v3.0.0-20240107210532-573471604cb6 // indirect

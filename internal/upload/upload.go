@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"regexp"
 	"strings"
@@ -88,7 +89,14 @@ func Deposer(ctx context.Context, formulaire Formulaire, nom string, contenu []b
 	if err := ecrivain.Close(); err != nil {
 		return "", err
 	}
-	client := &http.Client{Timeout: 30 * time.Second}
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Timeout: 30 * time.Second, Jar: jar}
+	// Une visite prealable fixe les cookies de session ou de jeton attendus
+	// par le formulaire ; le jar les rejoue sur l'envoi.
+	if visite, err := client.Get(formulaire.Action); err == nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(visite.Body, 64*1024))
+		visite.Body.Close()
+	}
 	demande, err := http.NewRequestWithContext(ctx, http.MethodPost, formulaire.Action, &corps)
 	if err != nil {
 		return "", err

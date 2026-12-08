@@ -35,6 +35,9 @@ func TestChercherSansFichier(t *testing.T) {
 
 func TestDeposer(t *testing.T) {
 	serveur := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			return
+		}
 		if err := r.ParseMultipartForm(1 << 20); err != nil {
 			t.Errorf("multipart illisible: %v", err)
 		}
@@ -66,5 +69,33 @@ func TestDeposerSansChemin(t *testing.T) {
 	defer serveur.Close()
 	if _, err := Deposer(context.Background(), Formulaire{Action: serveur.URL + "/u", Champ: "f"}, "x.php", []byte("a")); err == nil {
 		t.Fatal("chemin manquant non signalé")
+	}
+}
+
+func TestDeposerRejoueLesCookies(t *testing.T) {
+	serveur := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			http.SetCookie(w, &http.Cookie{Name: "sid", Value: "abc", Path: "/"})
+			return
+		}
+		cookie, err := r.Cookie("sid")
+		if err != nil || cookie.Value != "abc" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write([]byte(`<a href="/files/wp-abc.php">lien</a>`))
+	}))
+	defer serveur.Close()
+	base, _ := url.Parse(serveur.URL + "/dossier/page.php")
+	formulaires := Chercher([]byte(`<form action="/envoi.php" method="post" enctype="multipart/form-data"><input type="file" name="fichier"></form>`), base)
+	if len(formulaires) != 1 {
+		t.Fatalf("formulaire non reconnu: %d", len(formulaires))
+	}
+	chemin, err := Deposer(context.Background(), formulaires[0], "wp-abc.php", []byte("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(chemin, "wp-abc.php") {
+		t.Fatalf("chemin inattendu: %q", chemin)
 	}
 }

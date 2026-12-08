@@ -60,6 +60,8 @@ func (s *Server) Router() http.Handler {
 		private.Post("/api/hits/{id}/send", s.handleHitSend)
 		private.Post("/api/hits/{id}/mailer", s.handleHitMailer)
 		private.Post("/api/hits/{id}/mailer/envoyer", s.handleHitMailerEnvoyer)
+		private.Get("/api/settings/mailer", s.handleMailerSettings)
+		private.Post("/api/settings/mailer", s.handleMailerSettingsSave)
 		private.Get("/api/campagnes", s.handleCampagnes)
 		private.Post("/api/campagnes", s.handleCreerCampagne)
 		private.Get("/api/campagnes/{id}", s.handleCampagne)

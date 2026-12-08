@@ -199,7 +199,7 @@ func DeployerEndpoint(ctx context.Context, cible, chemin, typeVecteur string) (s
 		lien := schema + "://" + cible + depose + "?pass=" + url.QueryEscape(motDePasse)
 		if err := verifier(ctx, lien); err != nil {
 			derniere = err
-			upload.SupprimerEndpoint(cible, depose, typeVecteur)
+			upload.SupprimerEndpoint(cible, chemin, depose, typeVecteur)
 			continue
 		}
 		return lien, nil
@@ -208,11 +208,11 @@ func DeployerEndpoint(ctx context.Context, cible, chemin, typeVecteur string) (s
 }
 
 // SupprimerEndpoint retire un depot fait par un gestionnaire de fichiers.
-func SupprimerEndpoint(cible, chemin, typeVecteur string) {
-	if chemin == "" {
+func SupprimerEndpoint(cible, connecteur, chemin, typeVecteur string) {
+	if chemin == "" || connecteur == "" {
 		return
 	}
-	upload.SupprimerEndpoint(cible, chemin, typeVecteur)
+	upload.SupprimerEndpoint(cible, connecteur, chemin, typeVecteur)
 }
 
 func Envoyer(ctx context.Context, lien, de, vers, sujet, corps string) (string, error) {

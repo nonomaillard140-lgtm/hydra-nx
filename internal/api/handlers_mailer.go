@@ -98,7 +98,7 @@ func (s *Server) supprimerPreuve(preuve store.Hit, preuves, preuvesCpanel mailer
 	if preuve.Vuln != "mailer-php" || preuve.SecretRedacted == "" {
 		return
 	}
-	vecteur, _ := parseVecteur(preuve.Method)
+	vecteur, page := parseVecteur(preuve.Method)
 	chemin := preuve.Path
 	if u, err := url.Parse(preuve.SecretRedacted); err == nil && u.Path != "" {
 		chemin = u.Path
@@ -116,7 +116,11 @@ func (s *Server) supprimerPreuve(preuve store.Hit, preuves, preuvesCpanel mailer
 	case "put":
 		mailer.SupprimerPUT(preuve.Host, chemin)
 	case "elfinder", "kcfinder", "fckeditor":
-		mailer.SupprimerEndpoint(preuve.Host, chemin, vecteur)
+		if page == "" {
+			log.Printf("mailer: nettoyage %s sans chemin de connecteur pour la preuve %d", vecteur, preuve.ID)
+			return
+		}
+		mailer.SupprimerEndpoint(preuve.Host, page, chemin, vecteur)
 	case "formulaire":
 		mailer.SupprimerFormulaire(preuve.SecretRedacted)
 	default:
@@ -259,8 +263,9 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	methode := vecteur
-	if vecteur == "formulaire" {
-		methode = "formulaire:" + page
+	switch vecteur {
+	case "formulaire", "elfinder", "kcfinder", "fckeditor":
+		methode = vecteur + ":" + page
 	}
 
 	ancien, aUnAncien := s.mailerPrecedent(r.Context(), proprietaire, hit.Host)

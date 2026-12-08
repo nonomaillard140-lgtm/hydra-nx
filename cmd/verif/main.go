@@ -43,7 +43,7 @@ func main() {
 			fmt.Printf("verif: http=%d corps=%q\n", reponse.StatusCode, strings.TrimSpace(string(corps)))
 		}
 		depose, _ := url.Parse(lien)
-		mailer.SupprimerEndpoint(*cible, depose.Path, *endpoint)
+		mailer.SupprimerEndpoint(*cible, *cheminConnecteur, depose.Path, *endpoint)
 		reponse, err = http.Get(lien)
 		if err == nil {
 			fmt.Printf("apres suppression: http=%d\n", reponse.StatusCode)

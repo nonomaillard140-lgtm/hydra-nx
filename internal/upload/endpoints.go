@@ -10,8 +10,8 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
-	"path"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -136,8 +136,12 @@ func DeposerEndpoint(ctx context.Context, typeVecteur, adresse, nom string, cont
 	return "", fmt.Errorf("chemin du fichier introuvable")
 }
 
-func supprimerEndpoint(schema, cible, chemin, nom, typeVecteur string) error {
-	adresse := schema + "://" + cible + chemin
+func supprimerEndpoint(schema, cible, connecteur, fichier, typeVecteur string) error {
+	adresse := schema + "://" + cible + connecteur
+	relatif := strings.TrimPrefix(fichier, "/")
+	if relatif == "" {
+		return fmt.Errorf("fichier vide")
+	}
 	client := &http.Client{Timeout: 10 * time.Second}
 	var demande *http.Request
 	var err error
@@ -145,7 +149,7 @@ func supprimerEndpoint(schema, cible, chemin, nom, typeVecteur string) error {
 	case "kcfinder":
 		var corps bytes.Buffer
 		ecrivain := multipart.NewWriter(&corps)
-		_ = ecrivain.WriteField("files[]", nom)
+		_ = ecrivain.WriteField("files[]", relatif)
 		_ = ecrivain.Close()
 		demande, err = http.NewRequest(http.MethodPost, ajouter(adresse, "act", "delete"), &corps)
 		if err != nil {
@@ -153,12 +157,12 @@ func supprimerEndpoint(schema, cible, chemin, nom, typeVecteur string) error {
 		}
 		demande.Header.Set("Content-Type", ecrivain.FormDataContentType())
 	case "fckeditor":
-		demande, err = http.NewRequest(http.MethodGet, ajouter(adresse, "Command", "DeleteFile", "Type", "File", "CurrentFolder", "/", "FileName", nom), nil)
+		demande, err = http.NewRequest(http.MethodGet, ajouter(adresse, "Command", "DeleteFile", "Type", "File", "CurrentFolder", "/", "FileName", relatif), nil)
 		if err != nil {
 			return err
 		}
 	default:
-		hash := "l1_" + base64.RawURLEncoding.EncodeToString([]byte("/"+nom))
+		hash := "l1_" + base64.RawURLEncoding.EncodeToString([]byte("/"+relatif))
 		demande, err = http.NewRequest(http.MethodGet, ajouter(adresse, "cmd", "rm", "targets[]", hash), nil)
 		if err != nil {
 			return err
@@ -172,14 +176,14 @@ func supprimerEndpoint(schema, cible, chemin, nom, typeVecteur string) error {
 	return nil
 }
 
-// SupprimerEndpoint retire un fichier depose, en TLS puis en clair.
-func SupprimerEndpoint(cible, chemin, typeVecteur string) {
-	nom := path.Base(chemin)
-	if nom == "" || nom == "." || nom == "/" {
+// SupprimerEndpoint retire un fichier depose, en TLS puis en clair. Le chemin
+// est celui du connecteur, le nom celui du fichier a retirer.
+func SupprimerEndpoint(cible, connecteur, fichier, typeVecteur string) {
+	if connecteur == "" || fichier == "" || fichier == "/" {
 		return
 	}
 	for _, schema := range []string{"https", "http"} {
-		if supprimerEndpoint(schema, cible, chemin, nom, typeVecteur) == nil {
+		if supprimerEndpoint(schema, cible, connecteur, fichier, typeVecteur) == nil {
 			return
 		}
 	}

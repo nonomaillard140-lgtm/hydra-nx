@@ -2,6 +2,7 @@ package upload
 
 import (
 	"context"
+	"encoding/base64"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -66,16 +67,31 @@ func TestDeposerEndpointInconnu(t *testing.T) {
 }
 
 func TestSupprimerEndpoint(t *testing.T) {
-	var recu string
+	var chemin, recu string
 	serveur := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		chemin = r.URL.Path
 		recu = r.URL.RawQuery
 	}))
 	defer serveur.Close()
 	cible := strings.TrimPrefix(serveur.URL, "http://")
-	if err := supprimerEndpoint("http", cible, "/elfinder/connector.php", "wp-abc.php", "elfinder"); err != nil {
-		t.Fatal(err)
+	SupprimerEndpoint(cible, "/elfinder/connector.php", "/dossier/wp-abc.php", "elfinder")
+	if chemin != "/elfinder/connector.php" {
+		t.Fatalf("connecteur non appele: %q", chemin)
 	}
-	if !strings.Contains(recu, "cmd=rm") || !strings.Contains(recu, "targets%5B%5D=l1_") {
-		t.Fatalf("requete de suppression inattendue: %s", recu)
+	attendu := "targets%5B%5D=l1_" + base64.RawURLEncoding.EncodeToString([]byte("/dossier/wp-abc.php"))
+	if !strings.Contains(recu, "cmd=rm") || !strings.Contains(recu, attendu) {
+		t.Fatalf("requete inattendue: %s", recu)
+	}
+}
+
+func TestSupprimerEndpointVide(t *testing.T) {
+	appels := 0
+	serveur := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { appels++ }))
+	defer serveur.Close()
+	cible := strings.TrimPrefix(serveur.URL, "http://")
+	SupprimerEndpoint(cible, "", "/wp.php", "elfinder")
+	SupprimerEndpoint(cible, "/elfinder/connector.php", "", "elfinder")
+	if appels != 0 {
+		t.Fatalf("appels inattendus: %d", appels)
 	}
 }

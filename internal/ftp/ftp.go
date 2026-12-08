@@ -330,6 +330,27 @@ func Deposer(hote, utilisateur, secret string, securise bool, nom string, conten
 	return "/" + nom, nil
 }
 
+// Verifier teste une authentification FTP sans rien deposer.
+func Verifier(hote, utilisateur, secret string) error {
+	var derniere error
+	for _, securise := range []bool{true, false} {
+		conn, err := net.DialTimeout("tcp", net.JoinHostPort(hote, Port), 10*time.Second)
+		if err != nil {
+			return err
+		}
+		_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+		c := &client{conn: conn, lecteur: bufio.NewReader(conn)}
+		err = c.negocier(utilisateur, secret, securise)
+		_ = c.envoyer("QUIT")
+		conn.Close()
+		if err == nil {
+			return nil
+		}
+		derniere = err
+	}
+	return derniere
+}
+
 // Supprimer efface un fichier distant. Les erreurs sont silencieuses côté appelant.
 func Supprimer(hote, utilisateur, secret string, securise bool, cheminDistant string) error {
 	conn, err := net.DialTimeout("tcp", net.JoinHostPort(hote, Port), 10*time.Second)

@@ -23,7 +23,9 @@ import (
 	"hydra/internal/awscheck"
 	"hydra/internal/azurecheck"
 	"hydra/internal/brevocheck"
+	"hydra/internal/cpanel"
 	"hydra/internal/extract"
+	"hydra/internal/ftp"
 	"hydra/internal/fuzz"
 	"hydra/internal/ggb"
 	"hydra/internal/jsintel"
@@ -462,6 +464,28 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 			if result, err := o365check.Validate(ctx, user, secret); err == nil {
 				liveChecks["o365"] = result
 			}
+		}
+		if hote, user, secret, ok := ftpPair(findings, host); ok {
+			result := addons.Result{Scope: user, Action: "Révoquer le compte FTP, contrôler les fichiers déposés", CheckedAt: time.Now().UTC()}
+			if err := ftp.Verifier(hote, user, secret); err != nil {
+				result.Status = addons.StatusRejected
+				result.Reason = "FTP refuse: " + err.Error()
+			} else {
+				result.Status = addons.StatusValid
+				result.Reason = "authentification FTP acceptée sur " + hote
+			}
+			liveChecks["ftp"] = result
+		}
+		if hote, user, secret, ok := cpanelPair(findings, host); ok {
+			result := addons.Result{Scope: user, Action: "Révoquer le mot de passe cPanel, contrôler les fichiers déposés", CheckedAt: time.Now().UTC()}
+			if err := cpanel.Verifier(ctx, hote, user, secret); err != nil {
+				result.Status = addons.StatusRejected
+				result.Reason = "cPanel refuse: " + err.Error()
+			} else {
+				result.Status = addons.StatusValid
+				result.Reason = "authentification cPanel acceptée sur " + hote
+			}
+			liveChecks["cpanel"] = result
 		}
 		if tenant, id, secret, ok := azurePair(findings); ok {
 			if result, err := azurecheck.Validate(ctx, tenant, id, secret); err == nil {
@@ -1143,6 +1167,54 @@ func o365Pair(findings []extract.Finding) (string, string, bool) {
 		return "", "", false
 	}
 	return user, secret, true
+}
+
+// ftpPair recompose l'hote, l'utilisateur et le secret FTP disperses.
+func ftpPair(findings []extract.Finding, hoteDefaut string) (string, string, string, bool) {
+	hote := hoteDefaut
+	var user, secret string
+	for _, finding := range findings {
+		if !strings.EqualFold(finding.Service, "ftp") {
+			continue
+		}
+		upper := strings.ToUpper(finding.Variable)
+		switch {
+		case strings.Contains(upper, "HOST"), strings.Contains(upper, "SERVER"):
+			hote = finding.Value
+		case strings.Contains(upper, "USER"), strings.Contains(upper, "LOGIN"):
+			user = finding.Value
+		case strings.Contains(upper, "PASS"), strings.Contains(upper, "SECRET"):
+			secret = finding.Value
+		}
+	}
+	if hote == "" || user == "" || secret == "" {
+		return "", "", "", false
+	}
+	return hote, user, secret, true
+}
+
+// cpanelPair recompose l'hote, l'utilisateur et le secret cPanel disperses.
+func cpanelPair(findings []extract.Finding, hoteDefaut string) (string, string, string, bool) {
+	hote := hoteDefaut
+	var user, secret string
+	for _, finding := range findings {
+		if !strings.EqualFold(finding.Service, "cpanel") {
+			continue
+		}
+		upper := strings.ToUpper(finding.Variable)
+		switch {
+		case strings.Contains(upper, "HOST"), strings.Contains(upper, "SERVER"):
+			hote = finding.Value
+		case strings.Contains(upper, "USER"), strings.Contains(upper, "LOGIN"):
+			user = finding.Value
+		case strings.Contains(upper, "PASS"), strings.Contains(upper, "SECRET"):
+			secret = finding.Value
+		}
+	}
+	if hote == "" || user == "" || secret == "" {
+		return "", "", "", false
+	}
+	return hote, user, secret, true
 }
 
 // azurePair recompose le triplet Azure dispersé en variables distinctes.

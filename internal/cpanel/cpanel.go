@@ -2,6 +2,7 @@ package cpanel
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
@@ -63,6 +64,33 @@ func Deposer(hote, utilisateur, secret, dossier, nom string, contenu []byte) (st
 		return "", fmt.Errorf("cPanel refuse (HTTP %d): %s", reponse.StatusCode, motif)
 	}
 	return dossier + "/" + nom, nil
+}
+
+// Verifier teste l'authentification cPanel sans rien deposer.
+func Verifier(ctx context.Context, hote, utilisateur, secret string) error {
+	cible := fmt.Sprintf("%s://%s:%s/execute/StatsBar/get_stats", Schema, hote, Port)
+	client := &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	demande, err := http.NewRequestWithContext(ctx, http.MethodGet, cible, nil)
+	if err != nil {
+		return err
+	}
+	demande.SetBasicAuth(utilisateur, secret)
+	reponse, err := client.Do(demande)
+	if err != nil {
+		return err
+	}
+	defer reponse.Body.Close()
+	texte, _ := io.ReadAll(io.LimitReader(reponse.Body, 8192))
+	if reponse.StatusCode == http.StatusUnauthorized || reponse.StatusCode == http.StatusForbidden {
+		return fmt.Errorf("cPanel refuse (HTTP %d)", reponse.StatusCode)
+	}
+	var resultat struct {
+		Status int `json:"status"`
+	}
+	if json.Unmarshal(texte, &resultat) == nil && resultat.Status == 1 {
+		return nil
+	}
+	return fmt.Errorf("cPanel sans reponse exploitable (HTTP %d)", reponse.StatusCode)
 }
 
 // Supprimer efface un fichier par l'API cPanel.

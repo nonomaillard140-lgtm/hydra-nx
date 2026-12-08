@@ -4,12 +4,11 @@ import (
 	"bufio"
 	"fmt"
 	"net"
-	"strconv"
 	"strings"
 	"testing"
 )
 
-func serveurFactice(t *testing.T) (string, *[]byte) {
+func serveurFTP(t *testing.T, refus bool) (string, *[]byte) {
 	t.Helper()
 	ecoute, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -17,11 +16,7 @@ func serveurFactice(t *testing.T) (string, *[]byte) {
 	}
 	t.Cleanup(func() { ecoute.Close() })
 	var recu []byte
-	go func() {
-		conn, err := ecoute.Accept()
-		if err != nil {
-			return
-		}
+	traiter := func(conn net.Conn) {
 		defer conn.Close()
 		lecteur := bufio.NewReader(conn)
 		fmt.Fprint(conn, "220 pret\r\n")
@@ -36,6 +31,10 @@ func serveurFactice(t *testing.T) (string, *[]byte) {
 			case strings.HasPrefix(commande, "USER"):
 				fmt.Fprint(conn, "331 mot de passe\r\n")
 			case strings.HasPrefix(commande, "PASS"):
+				if refus {
+					fmt.Fprint(conn, "530 refuse\r\n")
+					continue
+				}
 				fmt.Fprint(conn, "230 connecte\r\n")
 			case commande == "TYPE I":
 				fmt.Fprint(conn, "200 binaire\r\n")
@@ -61,11 +60,43 @@ func serveurFactice(t *testing.T) (string, *[]byte) {
 				fmt.Fprint(conn, "500 inconnu\r\n")
 			}
 		}
+	}
+	go func() {
+		for {
+			conn, err := ecoute.Accept()
+			if err != nil {
+				return
+			}
+			go traiter(conn)
+		}
 	}()
 	_, port, _ := net.SplitHostPort(ecoute.Addr().String())
-	nombre, _ := strconv.Atoi(port)
-	_ = nombre
 	return port, &recu
+}
+
+func serveurFactice(t *testing.T) (string, *[]byte) {
+	t.Helper()
+	return serveurFTP(t, false)
+}
+
+func TestVerifier(t *testing.T) {
+	port, _ := serveurFactice(t)
+	ancien := Port
+	Port = port
+	defer func() { Port = ancien }()
+	if err := Verifier("127.0.0.1", "utilisateur", "secret"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestVerifierRefus(t *testing.T) {
+	port, _ := serveurFTP(t, true)
+	ancien := Port
+	Port = port
+	defer func() { Port = ancien }()
+	if err := Verifier("127.0.0.1", "utilisateur", "secret"); err == nil {
+		t.Fatal("authentification refusee acceptee")
+	}
 }
 
 func TestDeposer(t *testing.T) {

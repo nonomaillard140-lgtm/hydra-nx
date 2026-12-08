@@ -66,3 +66,15 @@ func TestJetonUnique(t *testing.T) {
 		vus[j] = true
 	}
 }
+
+func TestValiderLienHoteAvecPort(t *testing.T) {
+	if _, err := validerLien("http://exemple.fr/wp-abc.php", "exemple.fr:8080"); err != nil {
+		t.Fatalf("hote avec port refuse: %v", err)
+	}
+	if _, err := validerLien("http://exemple.fr/wp-abc.php", "autre.fr:8080"); err == nil {
+		t.Fatal("hote different accepte")
+	}
+	if _, err := validerLien("http://[::1]:9099/wp-abc.php", "[::1]:9099"); err != nil {
+		t.Fatalf("ipv6 locale refusee: %v", err)
+	}
+}

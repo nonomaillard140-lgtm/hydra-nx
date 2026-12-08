@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -46,9 +47,9 @@ func secretInteressant(nom string) bool {
 }
 
 func hoteConnu(candidat string, hotes ...string) bool {
-	candidat = strings.ToLower(strings.TrimSuffix(candidat, "."))
+	candidat = normaliserHote(candidat)
 	for _, h := range hotes {
-		h = strings.ToLower(strings.TrimSuffix(h, "."))
+		h = normaliserHote(h)
 		if h == "" {
 			continue
 		}
@@ -57,6 +58,15 @@ func hoteConnu(candidat string, hotes ...string) bool {
 		}
 	}
 	return false
+}
+
+// normaliserHote met un hote en minuscules et retire un eventuel port.
+func normaliserHote(h string) string {
+	h = strings.ToLower(strings.TrimSuffix(h, "."))
+	if hote, _, err := net.SplitHostPort(h); err == nil {
+		return strings.TrimSuffix(hote, ".")
+	}
+	return h
 }
 
 func validerLien(lien string, hotes ...string) (string, error) {

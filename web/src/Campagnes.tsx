@@ -12,13 +12,13 @@ export default function CampagnesPage() {
   const [envois, setEnvois] = useState<EnvoiCampagne[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [adresseDefaut, setAdresseDefaut] = useState('');
+  const [adresse, setAdresse] = useState('');
 
   const charger = async () => {
     try {
       const data = await api<{ campagnes: Campagne[]; adresse_defaut: string }>('/api/campagnes');
       setCampagnes(data.campagnes || []);
-      setAdresseDefaut(data.adresse_defaut || '');
+      setAdresse((courante) => courante || data.adresse_defaut || '');
     } catch {
       setCampagnes([]);
     }
@@ -49,13 +49,14 @@ export default function CampagnesPage() {
       const campagne = await api<Campagne>('/api/campagnes', {
         method: 'POST',
         body: JSON.stringify({
-          adresse: data.get('adresse'),
+          adresse,
           expediteur: data.get('expediteur'),
           sujet: data.get('sujet'),
           corps: data.get('corps'),
           repetitions: Number(data.get('repetitions') || 1),
         }),
       });
+      void api('/api/settings/mailer', { method: 'POST', body: JSON.stringify({ adresse }) }).catch(() => undefined);
       setMessage(`Campagne ${campagne.id} lancée`);
       setChoisie(campagne);
       await charger();
@@ -82,7 +83,7 @@ export default function CampagnesPage() {
     <form className="work-form" onSubmit={lancer}>
       <h2><MailCheck size={18} />Nouvelle campagne</h2>
       <div className="form-grid two">
-        <Field label="Adresse de test" hint="dernière utilisée mémorisée"><input name="adresse" type="email" required defaultValue={adresseDefaut} /></Field>
+        <Field label="Adresse de test" hint="dernière utilisée mémorisée"><input name="adresse" type="email" required value={adresse} onChange={(evenement) => setAdresse(evenement.target.value)} /></Field>
         <Field label="Expéditeur" hint="vide = hydra@domaine du premier mailer"><input name="expediteur" type="email" defaultValue={campagnes[0]?.expediteur || ''} /></Field>
       </div>
       <div className="form-grid two">

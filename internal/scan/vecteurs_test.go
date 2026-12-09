@@ -114,3 +114,40 @@ func TestDecouvrirEndpointsSansSignature(t *testing.T) {
 		t.Fatalf("hits inattendus: %d", len(hits))
 	}
 }
+
+func TestDavDisponible(t *testing.T) {
+	serveur := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "PROPFIND" && r.URL.Path == "/dav/" {
+			w.WriteHeader(207)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer serveur.Close()
+	scanner, crack := bancVecteur(t)
+	base, _ := url.Parse(serveur.URL)
+	scanner.decouvrirVecteurs(context.Background(), crack, base.Host, base)
+	hits, err := scanner.store.Hits(context.Background(), crack.UserID, "upload", "", base.Host, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, hit := range hits {
+		if hit.Method == "dav:/dav/" {
+			return
+		}
+	}
+	t.Fatalf("vecteur dav absent: %+v", hits)
+}
+
+func TestDavRefuse(t *testing.T) {
+	serveur := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}))
+	defer serveur.Close()
+	scanner, crack := bancVecteur(t)
+	base, _ := url.Parse(serveur.URL)
+	if chemin := scanner.davDisponible(context.Background(), base); chemin != "" {
+		t.Fatalf("dav detecte a tort: %q", chemin)
+	}
+	_ = crack
+}

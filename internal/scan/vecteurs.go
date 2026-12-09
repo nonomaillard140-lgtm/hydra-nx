@@ -18,6 +18,24 @@ func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host
 		s.enregistrerVecteur(ctx, crack, host, "put", "/", "PUT accepte sur la racine")
 	}
 	s.decouvrirEndpoints(ctx, crack, host, base)
+	if chemin := s.davDisponible(ctx, base); chemin != "" {
+		s.enregistrerVecteur(ctx, crack, host, "dav", chemin, "WebDAV ouvert sur "+chemin)
+	}
+}
+
+// davDisponible cherche une collection WebDAV ouverte et renvoie son chemin.
+func (s *Scanner) davDisponible(ctx context.Context, base *url.URL) string {
+	for _, chemin := range upload.DavChemins {
+		adresse := base.Scheme + "://" + base.Host + chemin
+		reponse, err := s.envoyerLimite(ctx, "PROPFIND", adresse, nil, map[string]string{"Depth": "0"}, 8192)
+		if err != nil {
+			continue
+		}
+		if reponse.Status == 207 {
+			return chemin
+		}
+	}
+	return ""
 }
 
 // decouvrirEndpoints sonde les gestionnaires de fichiers connus.

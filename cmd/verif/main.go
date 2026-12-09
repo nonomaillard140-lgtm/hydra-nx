@@ -55,7 +55,11 @@ func main() {
 		if *cible == "" {
 			log.Fatal("-cible requis avec -put")
 		}
-		lien, err := mailer.DeployerPUT(ctx, *cible, "/")
+		dossier := "/"
+		if *cheminConnecteur != "" {
+			dossier = *cheminConnecteur
+		}
+		lien, err := mailer.DeployerPUT(ctx, *cible, dossier)
 		fmt.Printf("depot PUT: %q err=%v\n", lien, err)
 		if err != nil {
 			return

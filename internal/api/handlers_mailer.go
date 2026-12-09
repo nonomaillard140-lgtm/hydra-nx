@@ -30,7 +30,7 @@ func parseVecteur(methode string) (vecteur, page string) {
 
 func vecteurConnu(vecteur string) bool {
 	switch vecteur {
-	case "ftp", "cpanel", "formulaire", "put", "elfinder", "kcfinder", "fckeditor":
+	case "ftp", "cpanel", "formulaire", "put", "dav", "elfinder", "kcfinder", "fckeditor":
 		return true
 	}
 	return false
@@ -113,7 +113,7 @@ func (s *Server) supprimerPreuve(preuve store.Hit, preuves, preuvesCpanel mailer
 		mailer.Supprimer(preuves, chemin)
 	case "cpanel":
 		mailer.SupprimerCPanel(preuvesCpanel, chemin)
-	case "put":
+	case "put", "dav":
 		mailer.SupprimerPUT(preuve.Host, chemin)
 	case "elfinder", "kcfinder", "fckeditor":
 		if page == "" {
@@ -264,7 +264,7 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 
 	methode := vecteur
 	switch vecteur {
-	case "formulaire", "elfinder", "kcfinder", "fckeditor":
+	case "formulaire", "dav", "elfinder", "kcfinder", "fckeditor":
 		methode = vecteur + ":" + page
 	}
 
@@ -281,7 +281,7 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 		lien, err = mailer.Deployer(ctxDepot, hit.Host, preuves)
 	case "cpanel":
 		lien, err = mailer.DeployerCPanel(ctxDepot, hit.Host, preuvesCpanel)
-	case "put":
+	case "put", "dav":
 		lien, err = mailer.DeployerPUT(ctxDepot, hit.Host, page)
 	case "elfinder", "kcfinder", "fckeditor":
 		lien, err = mailer.DeployerEndpoint(ctxDepot, hit.Host, page, vecteur)

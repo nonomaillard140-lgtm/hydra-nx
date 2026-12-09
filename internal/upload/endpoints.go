@@ -31,6 +31,9 @@ var Endpoints = []Endpoint{
 	{Type: "fckeditor", Chemin: "/editor/filemanager/connectors/php/connector.php", Requete: "Command=GetFoldersAndFiles&Type=File&CurrentFolder=/"},
 }
 
+// DavChemins liste les collections WebDAV sondées.
+var DavChemins = []string{"/dav/", "/webdav/", "/dav/files/", "/remote.php/webdav/"}
+
 var signatures = map[string]*regexp.Regexp{
 	"elfinder":  regexp.MustCompile(`(?i)"(cwd|uplMaxSize|api)"`),
 	"kcfinder":  regexp.MustCompile(`(?i)kcfinder`),

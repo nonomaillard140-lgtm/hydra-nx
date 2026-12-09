@@ -6,6 +6,8 @@ import (
 	"math/rand"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strings"
 
 	"hydra/internal/score"
 	"hydra/internal/store"
@@ -21,6 +23,80 @@ func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host
 	if chemin := s.davDisponible(ctx, base); chemin != "" {
 		s.enregistrerVecteur(ctx, crack, host, "dav", chemin, "WebDAV ouvert sur "+chemin)
 	}
+	if s.store.StringSetting(ctx, "crawl", "true") == "true" {
+		s.decouvrirFormulaires(ctx, crack, host, base)
+	}
+}
+
+// decouvrirFormulaires explore les liens du meme hote sur deux niveaux et
+// enregistre les pages portant un formulaire d'envoi de fichier.
+func (s *Scanner) decouvrirFormulaires(ctx context.Context, crack store.Crack, host string, base *url.URL) {
+	const pagesMax = 25
+	vus := map[string]bool{"/": true}
+	frontiere := []string{"/"}
+	total := 0
+	for profondeur := 0; profondeur < 2 && len(frontiere) > 0 && total < pagesMax; profondeur++ {
+		var suivants []string
+		for _, chemin := range frontiere {
+			if ctx.Err() != nil || total >= pagesMax {
+				return
+			}
+			total++
+			reponse, err := s.envoyerLimite(ctx, http.MethodGet, base.Scheme+"://"+base.Host+chemin, nil, nil, 512*1024)
+			if err != nil || reponse.Status != 200 {
+				continue
+			}
+			if len(upload.Chercher(reponse.Body, base)) > 0 {
+				s.enregistrerVecteur(ctx, crack, host, "formulaire", chemin, "formulaire d'envoi sur "+chemin)
+			}
+			for _, lien := range liensPage(reponse.Body, base) {
+				if vus[lien] {
+					continue
+				}
+				vus[lien] = true
+				if len(suivants) < 15 {
+					suivants = append(suivants, lien)
+				}
+			}
+		}
+		frontiere = suivants
+	}
+}
+
+var lienMotif = regexp.MustCompile(`(?is)href\s*=\s*["\']([^"\'#]+)["\']`)
+
+var extensionsInutiles = []string{".css", ".js", ".mjs", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".woff", ".woff2", ".ttf", ".pdf", ".zip", ".gz", ".mp4", ".webp", ".avif"}
+
+// liensPage extrait les chemins internes plausibles d'une page.
+func liensPage(page []byte, base *url.URL) []string {
+	var chemins []string
+	for _, trouve := range lienMotif.FindAllSubmatch(page, 40) {
+		reference := strings.TrimSpace(string(trouve[1]))
+		minuscule := strings.ToLower(reference)
+		if strings.HasPrefix(minuscule, "mailto:") || strings.HasPrefix(minuscule, "javascript:") || strings.HasPrefix(minuscule, "tel:") || strings.HasPrefix(minuscule, "data:") {
+			continue
+		}
+		analyse, err := base.Parse(reference)
+		if err != nil || analyse.Hostname() != base.Hostname() {
+			continue
+		}
+		chemin := analyse.Path
+		if chemin == "" || chemin == "/" {
+			continue
+		}
+		inutile := false
+		for _, extension := range extensionsInutiles {
+			if strings.HasSuffix(strings.ToLower(chemin), extension) {
+				inutile = true
+				break
+			}
+		}
+		if inutile {
+			continue
+		}
+		chemins = append(chemins, chemin)
+	}
+	return chemins
 }
 
 // davDisponible cherche une collection WebDAV ouverte et renvoie son chemin.

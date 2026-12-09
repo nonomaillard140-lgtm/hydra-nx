@@ -151,3 +151,39 @@ func TestDavRefuse(t *testing.T) {
 	}
 	_ = crack
 }
+
+func TestDecouvrirFormulaires(t *testing.T) {
+	serveur := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			_, _ = w.Write([]byte(`<a href="/contact.php">contact</a><a href="/a-propos">a</a><a href="/style.css">c</a>`))
+		case "/contact.php":
+			_, _ = w.Write([]byte(`<form action="/envoi.php" method="post" enctype="multipart/form-data"><input type="file" name="f"></form>`))
+		default:
+			_, _ = w.Write([]byte(`<p>page</p>`))
+		}
+	}))
+	defer serveur.Close()
+	scanner, crack := bancVecteur(t)
+	base, _ := url.Parse(serveur.URL)
+	scanner.decouvrirFormulaires(context.Background(), crack, base.Host, base)
+	hits, err := scanner.store.Hits(context.Background(), crack.UserID, "upload", "", base.Host, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 {
+		t.Fatalf("hits inattendus: %+v", hits)
+	}
+	if hits[0].Method != "formulaire:/contact.php" {
+		t.Fatalf("methode inattendue: %q", hits[0].Method)
+	}
+}
+
+func TestLiensPage(t *testing.T) {
+	base, _ := url.Parse("https://exemple.tld/page")
+	page := []byte(`<a href="/interne">i</a><a href="https://autre.tld/x">e</a><a href="/style.css">c</a><a href="mailto:a@b.tld">m</a><a href="#ancre">a</a>`)
+	liens := liensPage(page, base)
+	if len(liens) != 1 || liens[0] != "/interne" {
+		t.Fatalf("liens inattendus: %v", liens)
+	}
+}

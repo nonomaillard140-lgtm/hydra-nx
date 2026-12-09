@@ -27,6 +27,10 @@ var Endpoints = []Endpoint{
 	{Type: "elfinder", Chemin: "/elfinder/php/connector.minimal.php", Requete: "cmd=open&target=l1_Lw"},
 	{Type: "elfinder", Chemin: "/elfinder/connector.php", Requete: "cmd=open&target=l1_Lw"},
 	{Type: "kcfinder", Chemin: "/kcfinder/browse.php", Requete: "type=files"},
+	{Type: "elfinder", Chemin: "/richfilemanager/php/connector.php", Requete: "cmd=open&target=l1_Lw"},
+	{Type: "elfinder", Chemin: "/filemanager/connector.php", Requete: "cmd=open&target=l1_Lw"},
+	{Type: "elfinder", Chemin: "/fm/connector.php", Requete: "cmd=open&target=l1_Lw"},
+	{Type: "kcfinder", Chemin: "/kcfinder/browse.php", Requete: "act=files"},
 	{Type: "fckeditor", Chemin: "/fckeditor/editor/filemanager/connectors/php/connector.php", Requete: "Command=GetFoldersAndFiles&Type=File&CurrentFolder=/"},
 	{Type: "fckeditor", Chemin: "/editor/filemanager/connectors/php/connector.php", Requete: "Command=GetFoldersAndFiles&Type=File&CurrentFolder=/"},
 }

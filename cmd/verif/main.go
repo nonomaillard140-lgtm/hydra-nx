@@ -22,6 +22,7 @@ func main() {
 	cible := flag.String("cible", "", "hote a tester (defaut: premier hote de la base)")
 	casser := flag.Bool("casser-ftp", false, "pointer FTP sur un port mort pour forcer le repli SFTP")
 	put := flag.Bool("put", false, "tester uniquement le depot par PUT sur -cible, sans identifiants")
+	adminer := flag.Bool("adminer", false, "tester le depot SQL sur un Adminer ouvert (-cible et -chemin)")
 	endpoint := flag.String("endpoint", "", "connecteur a tester (elfinder, kcfinder, fckeditor) avec -cible et -chemin")
 	cheminConnecteur := flag.String("chemin", "", "chemin du connecteur pour -endpoint")
 	flag.Parse()
@@ -48,6 +49,22 @@ func main() {
 		if err == nil {
 			fmt.Printf("apres suppression: http=%d\n", reponse.StatusCode)
 			reponse.Body.Close()
+		}
+		return
+	}
+	if *adminer {
+		if *cible == "" || *cheminConnecteur == "" {
+			log.Fatal("-cible et -chemin requis avec -adminer")
+		}
+		lien, err := mailer.DeployerPMA(ctx, *cible, *cheminConnecteur)
+		fmt.Printf("depot SQL: %q err=%v\n", lien, err)
+		if err == nil {
+			reponse, err := http.Get(lien)
+			if err == nil {
+				corps, _ := io.ReadAll(io.LimitReader(reponse.Body, 60))
+				reponse.Body.Close()
+				fmt.Printf("verif: http=%d corps=%q\n", reponse.StatusCode, strings.TrimSpace(string(corps)))
+			}
 		}
 		return
 	}

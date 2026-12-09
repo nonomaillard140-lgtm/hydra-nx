@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"hydra/internal/pma"
 	"hydra/internal/score"
 	"hydra/internal/store"
 	"hydra/internal/upload"
@@ -23,8 +24,25 @@ func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host
 	if chemin := s.davDisponible(ctx, base); chemin != "" {
 		s.enregistrerVecteur(ctx, crack, host, "dav", chemin, "WebDAV ouvert sur "+chemin)
 	}
+	s.decouvrirAdminer(ctx, crack, host, base)
 	if s.store.StringSetting(ctx, "crawl", "true") == "true" {
 		s.decouvrirFormulaires(ctx, crack, host, base)
+	}
+}
+
+// decouvrirAdminer cherche un client SQL web ouvert, sans mot de passe.
+func (s *Scanner) decouvrirAdminer(ctx context.Context, crack store.Crack, host string, base *url.URL) {
+	for _, chemin := range pma.Chemins {
+		adresse := base.Scheme + "://" + base.Host + chemin
+		reponse, err := s.envoyerLimite(ctx, http.MethodGet, adresse, nil, nil, 512*1024)
+		if err != nil || reponse.Status != 200 {
+			continue
+		}
+		if !pma.Ouvert(reponse.Body) {
+			continue
+		}
+		s.enregistrerVecteur(ctx, crack, host, "adminer", chemin, "client SQL ouvert sur "+chemin)
+		return
 	}
 }
 

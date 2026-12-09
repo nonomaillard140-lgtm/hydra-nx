@@ -187,3 +187,24 @@ func TestLiensPage(t *testing.T) {
 		t.Fatalf("liens inattendus: %v", liens)
 	}
 }
+
+func TestDecouvrirAdminer(t *testing.T) {
+	serveur := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/adminer.php" {
+			_, _ = w.Write([]byte(`<html><title>Adminer</title><a href="?logout">x</a></html>`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer serveur.Close()
+	scanner, crack := bancVecteur(t)
+	base, _ := url.Parse(serveur.URL)
+	scanner.decouvrirAdminer(context.Background(), crack, base.Host, base)
+	hits, err := scanner.store.Hits(context.Background(), crack.UserID, "upload", "", base.Host, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || hits[0].Method != "adminer:/adminer.php" {
+		t.Fatalf("hits inattendus: %+v", hits)
+	}
+}

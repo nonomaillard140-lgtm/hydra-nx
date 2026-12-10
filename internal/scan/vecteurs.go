@@ -147,6 +147,11 @@ func (s *Scanner) decouvrirEndpoints(ctx context.Context, crack store.Crack, hos
 	}
 }
 
+// DecouvrirVecteurs expose la decouverte de vecteurs aux outils de mesure.
+func (s *Scanner) DecouvrirVecteurs(ctx context.Context, crack store.Crack, host string, base *url.URL) {
+	s.decouvrirVecteurs(ctx, crack, host, base)
+}
+
 // putDisponible ecrit un fichier temoin par PUT puis le retire.
 func (s *Scanner) putDisponible(ctx context.Context, base *url.URL) bool {
 	adresse := *base

@@ -119,7 +119,7 @@ func verifierUneFois(ctx context.Context, lien string) error {
 		return err
 	}
 	defer reponse.Body.Close()
-	corps, _ := io.ReadAll(io.LimitReader(reponse.Body, 2048))
+	corps, _ := io.ReadAll(io.LimitReader(reponse.Body, 64*1024))
 	if reponse.StatusCode != http.StatusOK {
 		return fmt.Errorf("script en HTTP %d", reponse.StatusCode)
 	}

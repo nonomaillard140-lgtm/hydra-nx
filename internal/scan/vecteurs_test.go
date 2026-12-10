@@ -181,7 +181,7 @@ func TestDecouvrirFormulaires(t *testing.T) {
 
 func TestLiensPage(t *testing.T) {
 	base, _ := url.Parse("https://exemple.tld/page")
-	page := []byte(`<a href="/interne">i</a><a href="https://autre.tld/x">e</a><a href="/style.css">c</a><a href="mailto:a@b.tld">m</a><a href="#ancre">a</a>`)
+	page := []byte(`<a href="/interne">i</a><a href="https://autre.tld/x">e</a><a href="/style.css">c</a><a href="mailto:a@b.tld">m</a><a href="#ancre">a</a><a href="/logout.php">o</a>`)
 	liens := liensPage(page, base)
 	if len(liens) != 1 || liens[0] != "/interne" {
 		t.Fatalf("liens inattendus: %v", liens)
@@ -206,5 +206,33 @@ func TestDecouvrirAdminer(t *testing.T) {
 	}
 	if len(hits) != 1 || hits[0].Method != "adminer:/adminer.php" {
 		t.Fatalf("hits inattendus: %+v", hits)
+	}
+}
+
+func TestAmorces(t *testing.T) {
+	var adresse string
+	serveur := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			_, _ = w.Write([]byte("Sitemap: http://" + adresse + "/sitemap.xml\n"))
+		case "/sitemap.xml":
+			_, _ = w.Write([]byte(`<urlset><url><loc>http://` + adresse + `/contact.php</loc></url></urlset>`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer serveur.Close()
+	base, _ := url.Parse(serveur.URL)
+	adresse = base.Host
+	scanner := scannerTest(t)
+	chemins := amorces(context.Background(), scanner, base)
+	trouve := false
+	for _, chemin := range chemins {
+		if chemin == "/contact.php" {
+			trouve = true
+		}
+	}
+	if !trouve {
+		t.Fatalf("sitemap non exploite: %v", chemins)
 	}
 }

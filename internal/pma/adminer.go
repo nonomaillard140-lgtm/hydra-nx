@@ -34,6 +34,9 @@ func Dossiers(hote string) []string {
 		"/var/www/" + hote + "/",
 		"/var/www/vhosts/" + hote + "/httpdocs/",
 		"/home/" + label + "/public_html/",
+		"/home/" + label + "/domains/" + hote + "/public_html/",
+		"/home/" + label + "/domains/" + hote + "/public_html/",
+		"/home/" + label + "/domains/" + hote + "/public_html/",
 		"/home/" + compact + "/public_html/",
 	}
 }

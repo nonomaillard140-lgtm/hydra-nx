@@ -36,6 +36,41 @@ func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host
 	}
 }
 
+// amorces releve les chemins declares dans robots.txt et sitemap.xml.
+func amorces(ctx context.Context, s *Scanner, base *url.URL) []string {
+	var chemins []string
+	for _, source := range []string{"/robots.txt", "/sitemap.xml"} {
+		reponse, err := s.envoyerLimite(ctx, http.MethodGet, base.Scheme+"://"+base.Host+source, nil, nil, 256*1024)
+		if err != nil || reponse.Status != 200 {
+			continue
+		}
+		for _, trouve := range locMotif.FindAllSubmatch(reponse.Body, 40) {
+			analyse, err := base.Parse(strings.TrimSpace(string(trouve[1])))
+			if err != nil || analyse.Hostname() != base.Hostname() || analyse.Path == "" || analyse.Path == "/" {
+				continue
+			}
+			chemins = append(chemins, analyse.Path)
+		}
+		for _, ligne := range strings.Split(string(reponse.Body), "\n") {
+			ligne = strings.TrimSpace(ligne)
+			if !strings.HasPrefix(strings.ToLower(ligne), "sitemap:") {
+				continue
+			}
+			analyse, err := base.Parse(strings.TrimSpace(ligne[len("sitemap:"):]))
+			if err != nil || analyse.Hostname() != base.Hostname() || analyse.Path == "" {
+				continue
+			}
+			chemins = append(chemins, analyse.Path)
+		}
+	}
+	if len(chemins) > 10 {
+		chemins = chemins[:10]
+	}
+	return chemins
+}
+
+var locMotif = regexp.MustCompile(`(?is)<loc>\s*([^<\s]+)\s*</loc>`)
+
 // decouvrirAdminer cherche un client SQL web ouvert, sans mot de passe.
 func (s *Scanner) decouvrirAdminer(ctx context.Context, crack store.Crack, host string, base *url.URL) string {
 	for _, chemin := range pma.Chemins {
@@ -58,7 +93,10 @@ func (s *Scanner) decouvrirAdminer(ctx context.Context, crack store.Crack, host 
 func (s *Scanner) decouvrirFormulaires(ctx context.Context, crack store.Crack, host string, base *url.URL) string {
 	const pagesMax = 25
 	vus := map[string]bool{"/": true}
-	frontiere := []string{"/"}
+	frontiere := append([]string{"/"}, amorces(ctx, s, base)...)
+	for _, amorce := range frontiere {
+		vus[amorce] = true
+	}
 	total := 0
 	formulaires := 0
 	for profondeur := 0; profondeur < 2 && len(frontiere) > 0 && total < pagesMax; profondeur++ {
@@ -113,6 +151,12 @@ func liensPage(page []byte, base *url.URL) []string {
 			continue
 		}
 		inutile := false
+		minusculeChemin := strings.ToLower(chemin)
+		for _, mot := range []string{"logout", "deconnexion", "deconnecter", "signout", "sign-out"} {
+			if strings.Contains(minusculeChemin, mot) {
+				inutile = true
+			}
+		}
 		for _, extension := range extensionsInutiles {
 			if strings.HasSuffix(strings.ToLower(chemin), extension) {
 				inutile = true

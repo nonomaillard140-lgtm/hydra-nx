@@ -179,6 +179,15 @@ func (s *Scanner) RunCrack(ctx context.Context, crackID int64) error {
 }
 
 // paralleles borne les cibles traitées simultanément dans un scan.
+// entier lit un reglage numerique avec repli.
+func (s *Scanner) entier(ctx context.Context, cle string, defaut int) int {
+	valeur, err := strconv.Atoi(s.store.StringSetting(ctx, cle, ""))
+	if err != nil || valeur <= 0 {
+		return defaut
+	}
+	return valeur
+}
+
 func (s *Scanner) paralleles(ctx context.Context) int {
 	valeur, _ := strconv.Atoi(s.store.StringSetting(ctx, "target_workers", "4"))
 	if valeur < 1 {
@@ -254,7 +263,7 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 		return
 	}
 	s.jsIntel(ctx, crack, base, target, stats)
-	s.decouvrirVecteurs(ctx, crack, target, base, stats)
+	s.decouvrirVecteurs(ctx, crack, target, base, stats, &budgetRequetes{max: s.entier(ctx, "requests_max", 400)})
 	variants := fuzz.VariantPaths(pathConfig.Raw)
 	if s.store.StringSetting(ctx, "variants_extended", "false") == "true" {
 		variants = fuzz.VariantsExtended(pathConfig.Raw)

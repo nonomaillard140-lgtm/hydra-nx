@@ -16,23 +16,35 @@ import (
 )
 
 // decouvrirVecteurs sonde les moyens de depot sans identifiant.
-func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host string, base *url.URL, stats *Stats) {
+func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host string, base *url.URL, stats *Stats, budget *budgetRequetes) {
+	if !budget.prendre() {
+		stats.Noter("budget", "epuise")
+		return
+	}
 	if libre, raison := s.putDisponible(ctx, base); libre {
 		s.enregistrerVecteur(ctx, crack, host, "put", "/", "PUT accepte sur la racine")
 		stats.Noter("put", raison)
 	} else {
 		stats.Noter("put", raison)
 	}
-	stats.Noter("gestionnaires", s.decouvrirEndpoints(ctx, crack, host, base))
+	if budget.prendre() {
+		stats.Noter("gestionnaires", s.decouvrirEndpoints(ctx, crack, host, base, budget))
+	}
+	if !budget.prendre() {
+		stats.Noter("budget", "epuise")
+		return
+	}
 	if chemin, raison := s.davDisponible(ctx, base); chemin != "" {
 		s.enregistrerVecteur(ctx, crack, host, "dav", chemin, "WebDAV ouvert sur "+chemin)
 		stats.Noter("dav", raison)
 	} else {
 		stats.Noter("dav", raison)
 	}
-	stats.Noter("adminer", s.decouvrirAdminer(ctx, crack, host, base))
+	if budget.prendre() {
+		stats.Noter("adminer", s.decouvrirAdminer(ctx, crack, host, base))
+	}
 	if s.store.StringSetting(ctx, "crawl", "true") == "true" {
-		stats.Noter("exploration", s.decouvrirFormulaires(ctx, crack, host, base))
+		stats.Noter("exploration", s.decouvrirFormulaires(ctx, crack, host, base, budget))
 	}
 }
 
@@ -90,7 +102,7 @@ func (s *Scanner) decouvrirAdminer(ctx context.Context, crack store.Crack, host 
 
 // decouvrirFormulaires explore les liens du meme hote sur deux niveaux et
 // enregistre les pages portant un formulaire d'envoi de fichier.
-func (s *Scanner) decouvrirFormulaires(ctx context.Context, crack store.Crack, host string, base *url.URL) string {
+func (s *Scanner) decouvrirFormulaires(ctx context.Context, crack store.Crack, host string, base *url.URL, budget *budgetRequetes) string {
 	const pagesMax = 25
 	vus := map[string]bool{"/": true}
 	frontiere := append([]string{"/"}, amorces(ctx, s, base)...)
@@ -102,7 +114,7 @@ func (s *Scanner) decouvrirFormulaires(ctx context.Context, crack store.Crack, h
 	for profondeur := 0; profondeur < 2 && len(frontiere) > 0 && total < pagesMax; profondeur++ {
 		var suivants []string
 		for _, chemin := range frontiere {
-			if ctx.Err() != nil || total >= pagesMax {
+			if ctx.Err() != nil || total >= pagesMax || !budget.prendre() {
 				return fmt.Sprintf("%d pages, %d formulaire(s)", total, formulaires)
 			}
 			total++
@@ -187,9 +199,12 @@ func (s *Scanner) davDisponible(ctx context.Context, base *url.URL) (string, str
 }
 
 // decouvrirEndpoints sonde les gestionnaires de fichiers connus.
-func (s *Scanner) decouvrirEndpoints(ctx context.Context, crack store.Crack, host string, base *url.URL) string {
+func (s *Scanner) decouvrirEndpoints(ctx context.Context, crack store.Crack, host string, base *url.URL, budget *budgetRequetes) string {
 	var trouves []string
 	for _, endpoint := range upload.Endpoints {
+		if !budget.prendre() {
+			break
+		}
 		adresse := base.Scheme + "://" + base.Host + endpoint.Chemin + "?" + endpoint.Requete
 		reponse, err := s.envoyerLimite(ctx, http.MethodGet, adresse, nil, nil, 512*1024)
 		if err != nil || reponse.Status < 200 || reponse.Status > 299 {
@@ -207,9 +222,27 @@ func (s *Scanner) decouvrirEndpoints(ctx context.Context, crack store.Crack, hos
 	return strings.Join(trouves, ",")
 }
 
+// budgetRequetes borne le nombre de requetes de decouverte par cible.
+type budgetRequetes struct {
+	max   int
+	faits int
+}
+
+// prendre consomme une unite de budget, faux quand il est epuise.
+func (b *budgetRequetes) prendre() bool {
+	if b == nil || b.max <= 0 {
+		return true
+	}
+	if b.faits >= b.max {
+		return false
+	}
+	b.faits++
+	return true
+}
+
 // DecouvrirVecteurs expose la decouverte de vecteurs aux outils de mesure.
 func (s *Scanner) DecouvrirVecteurs(ctx context.Context, crack store.Crack, host string, base *url.URL) {
-	s.decouvrirVecteurs(ctx, crack, host, base, &Stats{})
+	s.decouvrirVecteurs(ctx, crack, host, base, &Stats{}, &budgetRequetes{})
 }
 
 // putDisponible ecrit un fichier temoin par PUT puis le retire.

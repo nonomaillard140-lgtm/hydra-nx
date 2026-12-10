@@ -85,7 +85,7 @@ func TestDecouvrirEndpoints(t *testing.T) {
 	defer serveur.Close()
 	scanner, crack := bancVecteur(t)
 	base, _ := url.Parse(serveur.URL)
-	scanner.decouvrirEndpoints(context.Background(), crack, base.Host, base)
+	scanner.decouvrirEndpoints(context.Background(), crack, base.Host, base, &budgetRequetes{})
 	hits, err := scanner.store.Hits(context.Background(), crack.UserID, "upload", "", base.Host, 10)
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +105,7 @@ func TestDecouvrirEndpointsSansSignature(t *testing.T) {
 	defer serveur.Close()
 	scanner, crack := bancVecteur(t)
 	base, _ := url.Parse(serveur.URL)
-	scanner.decouvrirEndpoints(context.Background(), crack, base.Host, base)
+	scanner.decouvrirEndpoints(context.Background(), crack, base.Host, base, &budgetRequetes{})
 	hits, err := scanner.store.Hits(context.Background(), crack.UserID, "upload", "", base.Host, 10)
 	if err != nil {
 		t.Fatal(err)
@@ -126,7 +126,7 @@ func TestDavDisponible(t *testing.T) {
 	defer serveur.Close()
 	scanner, crack := bancVecteur(t)
 	base, _ := url.Parse(serveur.URL)
-	scanner.decouvrirVecteurs(context.Background(), crack, base.Host, base, &Stats{})
+	scanner.decouvrirVecteurs(context.Background(), crack, base.Host, base, &Stats{}, &budgetRequetes{})
 	hits, err := scanner.store.Hits(context.Background(), crack.UserID, "upload", "", base.Host, 10)
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +166,7 @@ func TestDecouvrirFormulaires(t *testing.T) {
 	defer serveur.Close()
 	scanner, crack := bancVecteur(t)
 	base, _ := url.Parse(serveur.URL)
-	scanner.decouvrirFormulaires(context.Background(), crack, base.Host, base)
+	scanner.decouvrirFormulaires(context.Background(), crack, base.Host, base, &budgetRequetes{})
 	hits, err := scanner.store.Hits(context.Background(), crack.UserID, "upload", "", base.Host, 10)
 	if err != nil {
 		t.Fatal(err)
@@ -234,5 +234,22 @@ func TestAmorces(t *testing.T) {
 	}
 	if !trouve {
 		t.Fatalf("sitemap non exploite: %v", chemins)
+	}
+}
+
+func TestBudgetEpuise(t *testing.T) {
+	serveur := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}))
+	defer serveur.Close()
+	scanner, crack := bancVecteur(t)
+	base, _ := url.Parse(serveur.URL)
+	stats := &Stats{}
+	scanner.decouvrirVecteurs(context.Background(), crack, base.Host, base, stats, &budgetRequetes{max: 1})
+	if stats.Vecteurs["budget"] != "epuise" {
+		t.Fatalf("budget non applique: %+v", stats.Vecteurs)
+	}
+	if _, sonde := stats.Vecteurs["adminer"]; sonde {
+		t.Fatal("adminer sonde malgre budget")
 	}
 }

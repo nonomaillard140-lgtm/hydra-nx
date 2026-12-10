@@ -35,7 +35,7 @@ func TestPutDisponible(t *testing.T) {
 	}))
 	defer serveur.Close()
 	base, _ := url.Parse(serveur.URL)
-	if !scannerTest(t).putDisponible(context.Background(), base) {
+	if libre, _ := scannerTest(t).putDisponible(context.Background(), base); !libre {
 		t.Fatal("PUT non detecte")
 	}
 }
@@ -46,7 +46,7 @@ func TestPutRefuse(t *testing.T) {
 	}))
 	defer serveur.Close()
 	base, _ := url.Parse(serveur.URL)
-	if scannerTest(t).putDisponible(context.Background(), base) {
+	if libre, _ := scannerTest(t).putDisponible(context.Background(), base); libre {
 		t.Fatal("PUT accepte a tort")
 	}
 }
@@ -126,7 +126,7 @@ func TestDavDisponible(t *testing.T) {
 	defer serveur.Close()
 	scanner, crack := bancVecteur(t)
 	base, _ := url.Parse(serveur.URL)
-	scanner.decouvrirVecteurs(context.Background(), crack, base.Host, base)
+	scanner.decouvrirVecteurs(context.Background(), crack, base.Host, base, &Stats{})
 	hits, err := scanner.store.Hits(context.Background(), crack.UserID, "upload", "", base.Host, 10)
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +146,7 @@ func TestDavRefuse(t *testing.T) {
 	defer serveur.Close()
 	scanner, crack := bancVecteur(t)
 	base, _ := url.Parse(serveur.URL)
-	if chemin := scanner.davDisponible(context.Background(), base); chemin != "" {
+	if chemin, _ := scanner.davDisponible(context.Background(), base); chemin != "" {
 		t.Fatalf("dav detecte a tort: %q", chemin)
 	}
 	_ = crack

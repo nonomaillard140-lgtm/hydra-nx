@@ -16,22 +16,28 @@ import (
 )
 
 // decouvrirVecteurs sonde les moyens de depot sans identifiant.
-func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host string, base *url.URL) {
-	if s.putDisponible(ctx, base) {
+func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host string, base *url.URL, stats *Stats) {
+	if libre, raison := s.putDisponible(ctx, base); libre {
 		s.enregistrerVecteur(ctx, crack, host, "put", "/", "PUT accepte sur la racine")
+		stats.Noter("put", raison)
+	} else {
+		stats.Noter("put", raison)
 	}
-	s.decouvrirEndpoints(ctx, crack, host, base)
-	if chemin := s.davDisponible(ctx, base); chemin != "" {
+	stats.Noter("gestionnaires", s.decouvrirEndpoints(ctx, crack, host, base))
+	if chemin, raison := s.davDisponible(ctx, base); chemin != "" {
 		s.enregistrerVecteur(ctx, crack, host, "dav", chemin, "WebDAV ouvert sur "+chemin)
+		stats.Noter("dav", raison)
+	} else {
+		stats.Noter("dav", raison)
 	}
-	s.decouvrirAdminer(ctx, crack, host, base)
+	stats.Noter("adminer", s.decouvrirAdminer(ctx, crack, host, base))
 	if s.store.StringSetting(ctx, "crawl", "true") == "true" {
-		s.decouvrirFormulaires(ctx, crack, host, base)
+		stats.Noter("exploration", s.decouvrirFormulaires(ctx, crack, host, base))
 	}
 }
 
 // decouvrirAdminer cherche un client SQL web ouvert, sans mot de passe.
-func (s *Scanner) decouvrirAdminer(ctx context.Context, crack store.Crack, host string, base *url.URL) {
+func (s *Scanner) decouvrirAdminer(ctx context.Context, crack store.Crack, host string, base *url.URL) string {
 	for _, chemin := range pma.Chemins {
 		adresse := base.Scheme + "://" + base.Host + chemin
 		reponse, err := s.envoyerLimite(ctx, http.MethodGet, adresse, nil, nil, 512*1024)
@@ -42,22 +48,24 @@ func (s *Scanner) decouvrirAdminer(ctx context.Context, crack store.Crack, host 
 			continue
 		}
 		s.enregistrerVecteur(ctx, crack, host, "adminer", chemin, "client SQL ouvert sur "+chemin)
-		return
+		return "ouvert sur " + chemin
 	}
+	return "absent"
 }
 
 // decouvrirFormulaires explore les liens du meme hote sur deux niveaux et
 // enregistre les pages portant un formulaire d'envoi de fichier.
-func (s *Scanner) decouvrirFormulaires(ctx context.Context, crack store.Crack, host string, base *url.URL) {
+func (s *Scanner) decouvrirFormulaires(ctx context.Context, crack store.Crack, host string, base *url.URL) string {
 	const pagesMax = 25
 	vus := map[string]bool{"/": true}
 	frontiere := []string{"/"}
 	total := 0
+	formulaires := 0
 	for profondeur := 0; profondeur < 2 && len(frontiere) > 0 && total < pagesMax; profondeur++ {
 		var suivants []string
 		for _, chemin := range frontiere {
 			if ctx.Err() != nil || total >= pagesMax {
-				return
+				return fmt.Sprintf("%d pages, %d formulaire(s)", total, formulaires)
 			}
 			total++
 			reponse, err := s.envoyerLimite(ctx, http.MethodGet, base.Scheme+"://"+base.Host+chemin, nil, nil, 512*1024)
@@ -66,6 +74,7 @@ func (s *Scanner) decouvrirFormulaires(ctx context.Context, crack store.Crack, h
 			}
 			if len(upload.Chercher(reponse.Body, base)) > 0 {
 				s.enregistrerVecteur(ctx, crack, host, "formulaire", chemin, "formulaire d'envoi sur "+chemin)
+				formulaires++
 			}
 			for _, lien := range liensPage(reponse.Body, base) {
 				if vus[lien] {
@@ -79,6 +88,7 @@ func (s *Scanner) decouvrirFormulaires(ctx context.Context, crack store.Crack, h
 		}
 		frontiere = suivants
 	}
+	return fmt.Sprintf("%d pages, %d formulaire(s)", total, formulaires)
 }
 
 var lienMotif = regexp.MustCompile(`(?is)href\s*=\s*["\']([^"\'#]+)["\']`)
@@ -118,7 +128,7 @@ func liensPage(page []byte, base *url.URL) []string {
 }
 
 // davDisponible cherche une collection WebDAV ouverte et renvoie son chemin.
-func (s *Scanner) davDisponible(ctx context.Context, base *url.URL) string {
+func (s *Scanner) davDisponible(ctx context.Context, base *url.URL) (string, string) {
 	for _, chemin := range upload.DavChemins {
 		adresse := base.Scheme + "://" + base.Host + chemin
 		reponse, err := s.envoyerLimite(ctx, "PROPFIND", adresse, nil, map[string]string{"Depth": "0"}, 8192)
@@ -126,14 +136,15 @@ func (s *Scanner) davDisponible(ctx context.Context, base *url.URL) string {
 			continue
 		}
 		if reponse.Status == 207 {
-			return chemin
+			return chemin, "ouvert sur " + chemin
 		}
 	}
-	return ""
+	return "", "absent"
 }
 
 // decouvrirEndpoints sonde les gestionnaires de fichiers connus.
-func (s *Scanner) decouvrirEndpoints(ctx context.Context, crack store.Crack, host string, base *url.URL) {
+func (s *Scanner) decouvrirEndpoints(ctx context.Context, crack store.Crack, host string, base *url.URL) string {
+	var trouves []string
 	for _, endpoint := range upload.Endpoints {
 		adresse := base.Scheme + "://" + base.Host + endpoint.Chemin + "?" + endpoint.Requete
 		reponse, err := s.envoyerLimite(ctx, http.MethodGet, adresse, nil, nil, 512*1024)
@@ -144,29 +155,34 @@ func (s *Scanner) decouvrirEndpoints(ctx context.Context, crack store.Crack, hos
 			continue
 		}
 		s.enregistrerVecteur(ctx, crack, host, endpoint.Type, endpoint.Chemin, "gestionnaire "+endpoint.Type+" detecte")
+		trouves = append(trouves, endpoint.Type)
 	}
+	if len(trouves) == 0 {
+		return "aucun"
+	}
+	return strings.Join(trouves, ",")
 }
 
 // DecouvrirVecteurs expose la decouverte de vecteurs aux outils de mesure.
 func (s *Scanner) DecouvrirVecteurs(ctx context.Context, crack store.Crack, host string, base *url.URL) {
-	s.decouvrirVecteurs(ctx, crack, host, base)
+	s.decouvrirVecteurs(ctx, crack, host, base, &Stats{})
 }
 
 // putDisponible ecrit un fichier temoin par PUT puis le retire.
-func (s *Scanner) putDisponible(ctx context.Context, base *url.URL) bool {
+func (s *Scanner) putDisponible(ctx context.Context, base *url.URL) (bool, string) {
 	adresse := *base
 	adresse.Path = fmt.Sprintf("/hydra-put-%d.txt", rand.Int63())
 	adresse.RawPath = ""
 	adresse.RawQuery = ""
 	reponse, err := s.envoyerLimite(ctx, http.MethodPut, adresse.String(), []byte("hydra"), map[string]string{"Content-Type": "text/plain"}, 4096)
 	if err != nil {
-		return false
+		return false, "injoignable"
 	}
 	if reponse.Status < 200 || reponse.Status > 299 {
-		return false
+		return false, fmt.Sprintf("refuse HTTP %d", reponse.Status)
 	}
 	_, _ = s.envoyerLimite(ctx, http.MethodDelete, adresse.String(), nil, nil, 4096)
-	return true
+	return true, "accepte"
 }
 
 func (s *Scanner) enregistrerVecteur(ctx context.Context, crack store.Crack, host, vecteur, chemin, preuve string) {

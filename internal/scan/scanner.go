@@ -58,14 +58,15 @@ type Scanner struct {
 
 type Stats struct {
 	mu        sync.Mutex
-	Targets   int `json:"targets"`
-	Repos     int `json:"repos"`
-	Files     int `json:"files"`
-	Requests  int `json:"requests"`
-	Divergent int `json:"divergent"`
-	Hits      int `json:"hits"`
-	Endpoints int `json:"endpoints"`
-	Errors    int `json:"errors"`
+	Targets   int               `json:"targets"`
+	Repos     int               `json:"repos"`
+	Files     int               `json:"files"`
+	Requests  int               `json:"requests"`
+	Divergent int               `json:"divergent"`
+	Hits      int               `json:"hits"`
+	Endpoints int               `json:"endpoints"`
+	Errors    int               `json:"errors"`
+	Vecteurs  map[string]string `json:"vecteurs,omitempty"`
 }
 
 func (s *Stats) IncRequests()  { s.mu.Lock(); s.Requests++; s.mu.Unlock() }
@@ -76,7 +77,18 @@ func (s *Stats) IncFiles()     { s.mu.Lock(); s.Files++; s.mu.Unlock() }
 func (s *Stats) IncHits(n int) { s.mu.Lock(); s.Hits += n; s.mu.Unlock() }
 
 func (s *Stats) IncEndpoints(n int) { s.mu.Lock(); s.Endpoints += n; s.mu.Unlock() }
-func (s *Stats) SetTargets(n int)   { s.mu.Lock(); s.Targets = n; s.mu.Unlock() }
+
+// Noter conserve le resultat d'une sonde de vecteur, lisible dans le rapport.
+func (s *Stats) Noter(vecteur, resultat string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Vecteurs == nil {
+		s.Vecteurs = map[string]string{}
+	}
+	s.Vecteurs[vecteur] = resultat
+}
+
+func (s *Stats) SetTargets(n int) { s.mu.Lock(); s.Targets = n; s.mu.Unlock() }
 
 // MarshalJSON serialise les compteurs en prenant le verrou : une ecriture
 // concurrente (IncRequests, IncHits, ...) ne peut plus etre lue a moitie.
@@ -242,7 +254,7 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 		return
 	}
 	s.jsIntel(ctx, crack, base, target, stats)
-	s.decouvrirVecteurs(ctx, crack, target, base)
+	s.decouvrirVecteurs(ctx, crack, target, base, stats)
 	variants := fuzz.VariantPaths(pathConfig.Raw)
 	if s.store.StringSetting(ctx, "variants_extended", "false") == "true" {
 		variants = fuzz.VariantsExtended(pathConfig.Raw)

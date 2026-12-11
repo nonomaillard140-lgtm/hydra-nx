@@ -36,6 +36,7 @@ import (
 	"hydra/internal/nvca"
 	"hydra/internal/o365check"
 	"hydra/internal/postmarkcheck"
+	"hydra/internal/proxy"
 	"hydra/internal/r2s"
 	"hydra/internal/score"
 	"hydra/internal/sparkpostcheck"

@@ -56,6 +56,8 @@ func main() {
 		err = runDoctor(os.Args[2:])
 	case "publish-list":
 		err = runPublishList(os.Args[2:])
+	case "moisson":
+		err = runMoisson(os.Args[2:])
 	case "cleanup":
 		err = runCleanup(os.Args[2:])
 	case "version":
@@ -86,7 +88,8 @@ Sous-commandes:
   keygen [--data ./data]
   doctor [--data ./data] [--addr :8080]
   publish-list --file X --name Y --kind L7|L4|PATHS [--data ./data]
-  cleanup [--data ./data]`)
+  cleanup [--data ./data]
+  moisson --mot X | --depuis fichier [-sortie f] [-liste nom] [--data ./data]`)
 }
 
 func dataFlag(fs *flag.FlagSet) *string {

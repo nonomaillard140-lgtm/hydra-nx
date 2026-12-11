@@ -1,0 +1,280 @@
+// runMoisson decouvre des domaines a partir d'un mot cle ou d'un domaine
+// racine, puis ne garde que ceux qui resolvent en DNS.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"hydra/internal/store"
+)
+
+// prefixes essayes devant un domaine racine.
+var prefixes = []string{
+	"www", "m", "mobile", "mail", "smtp", "webmail", "imap", "pop", "ftp", "cpanel",
+	"webdisk", "autodiscover", "autoconfig", "ns1", "ns2", "dns1", "dns2", "vpn",
+	"remote", "admin", "portal", "extranet", "intranet", "api", "app", "dev", "test",
+	"staging", "preprod", "demo", "shop", "store", "blog", "news", "support", "help",
+	"lab", "labo", "recette", "lab", "labo", "recette", "docs", "cdn", "static", "media", "img", "files", "download", "cloud", "git",
+	"gitlab", "jenkins", "ci", "monitoring", "status", "secure", "sso", "auth", "login",
+}
+
+func runMoisson(args []string) error {
+	jeu := flag.NewFlagSet("moisson", flag.ContinueOnError)
+	mot := jeu.String("mot", "", "mot cle ou domaine racine")
+	sortie := jeu.String("sortie", "", "fichier de sortie (defaut: sortie standard)")
+	limite := jeu.Int("limite", 500, "nombre maximal de domaines retenus")
+	tlds := jeu.String("tlds", "fr,com,net,org,eu,be,ch,ca,io,co,info,biz,shop,store,app,dev,xyz,online,site,tech,pro,cloud,agency,studio,paris,quebec,swiss,work,life,world,network,digital,email,media", "extensions essayees pour un mot cle")
+	sousDomaines := jeu.Bool("sous-domaines", true, "enumere aussi les sous-domaines d'un domaine racine")
+	depuis := jeu.String("depuis", "", "fichier ou - pour l'entree standard: extrait les domaines du texte")
+	nomListe := jeu.String("liste", "", "cree une liste HYDRA avec les domaines trouves")
+	donnees := jeu.String("data", "/var/lib/hydra", "repertoire de donnees pour -liste")
+	identite := jeu.String("identite", "admin", "proprietaire de la liste pour -liste")
+	if err := jeu.Parse(args); err != nil {
+		return err
+	}
+	graine := nettoyer(*mot)
+	if graine == "" && *depuis == "" {
+		return fmt.Errorf("-mot ou -depuis requis")
+	}
+
+	var candidats []string
+	if *depuis != "" {
+		texte, err := lire(*depuis)
+		if err != nil {
+			return err
+		}
+		candidats = append(candidats, extraire(texte)...)
+	}
+	racine := graine != "" && strings.Contains(graine, ".")
+	if graine == "" {
+		// uniquement l'extraction
+	} else if racine {
+		candidats = append(candidats, graine)
+		candidats = append(candidats, depuisSources(graine)...)
+		if *sousDomaines {
+			for _, prefixe := range prefixes {
+				candidats = append(candidats, prefixe+"."+graine)
+			}
+		}
+	} else {
+		for _, tld := range strings.Split(*tlds, ",") {
+			tld = strings.TrimSpace(tld)
+			if tld != "" {
+				candidats = append(candidats, graine+"."+tld)
+			}
+		}
+		candidats = append(candidats, depuisSources(graine)...)
+	}
+
+	candidats = nettoyerListe(candidats, graine, racine)
+	valides := valider(candidats, *limite)
+	if len(valides) == 0 {
+		return fmt.Errorf("aucun domaine ne resout pour %q", graine)
+	}
+	contenu := strings.Join(valides, "\n") + "\n"
+	if *sortie == "" {
+		fmt.Print(contenu)
+	} else if err := os.WriteFile(*sortie, []byte(contenu), 0o644); err != nil {
+		return err
+	} else {
+		fmt.Printf("%d domaines ecrits dans %s\n", len(valides), *sortie)
+	}
+
+	if *nomListe != "" {
+		st, err := store.Open(context.Background(), *donnees)
+		if err != nil {
+			return err
+		}
+		defer st.Close()
+		utilisateur, err := st.UserByIdentity(context.Background(), *identite)
+		if err != nil {
+			return err
+		}
+		liste, err := st.CreateList(context.Background(), utilisateur.ID, *nomListe, "L7", valides, true)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%d domaines ajoutes a la liste %d (%s)\n", len(valides), liste.ID, liste.Name)
+	}
+	return nil
+}
+
+var domaineMotif = regexp.MustCompile(`(?i)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+`)
+
+// extraire releve tous les domaines d'un texte quelconque.
+func extraire(texte []byte) []string {
+	return domaineMotif.FindAllString(strings.ToLower(string(texte)), -1)
+}
+
+// lire charge un fichier, ou l'entree standard pour "-".
+func lire(chemin string) ([]byte, error) {
+	if chemin == "-" {
+		return io.ReadAll(io.LimitReader(os.Stdin, 32*1024*1024))
+	}
+	return os.ReadFile(chemin)
+}
+
+// nettoyer ramene une saisie a un nom d'hote nu, sans schema ni chemin.
+func nettoyer(brut string) string {
+	brut = strings.TrimSpace(strings.ToLower(brut))
+	brut = strings.TrimPrefix(brut, "https://")
+	brut = strings.TrimPrefix(brut, "http://")
+	if i := strings.IndexAny(brut, "/?#"); i >= 0 {
+		brut = brut[:i]
+	}
+	if hote, _, err := net.SplitHostPort(brut); err == nil {
+		brut = hote
+	}
+	brut = strings.TrimPrefix(brut, "*.")
+	return strings.TrimSuffix(strings.TrimSpace(brut), ".")
+}
+
+// nettoyerListe filtre, dedoublonne et borne les candidats.
+func nettoyerListe(candidats []string, graine string, racine bool) []string {
+	vus := map[string]struct{}{}
+	var propres []string
+	for _, brut := range candidats {
+		nom := nettoyer(brut)
+		if nom == "" || strings.Contains(nom, " ") || len(nom) > 253 || !strings.Contains(nom, ".") {
+			continue
+		}
+		if graine != "" && !strings.Contains(nom, graine) {
+			continue
+		}
+		if graine != "" && !racine && strings.Count(nom, ".") != 1 {
+			continue
+		}
+		if _, deja := vus[nom]; deja {
+			continue
+		}
+		vus[nom] = struct{}{}
+		propres = append(propres, nom)
+		if len(propres) >= 5000 {
+			break
+		}
+	}
+	return propres
+}
+
+// valider ne conserve que les noms qui resolvent, avec un parallelisme borne.
+func valider(candidats []string, limite int) []string {
+	taches := make(chan string)
+	var mu sync.Mutex
+	var valides []string
+	var attente sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		attente.Add(1)
+		go func() {
+			defer attente.Done()
+			for nom := range taches {
+				if resout(nom) {
+					mu.Lock()
+					valides = append(valides, nom)
+					mu.Unlock()
+				}
+			}
+		}()
+	}
+	for _, nom := range candidats {
+		taches <- nom
+	}
+	close(taches)
+	attente.Wait()
+	sort.Strings(valides)
+	if limite > 0 && len(valides) > limite {
+		valides = valides[:limite]
+	}
+	return valides
+}
+
+func resout(nom string) bool {
+	ctx, annuler := context.WithTimeout(context.Background(), 3*time.Second)
+	defer annuler()
+	adresses, err := net.DefaultResolver.LookupHost(ctx, nom)
+	return err == nil && len(adresses) > 0
+}
+
+// depuisSources interroge les sources disponibles et borne le total.
+func depuisSources(mot string) []string {
+	var noms []string
+	for _, source := range []func(string) []string{depuisCertspotter, depuisCrt} {
+		noms = append(noms, source(mot)...)
+		if len(noms) >= 3000 {
+			break
+		}
+	}
+	return noms
+}
+
+// depuisCertspotter interroge l'API publique certspotter.
+func depuisCertspotter(mot string) []string {
+	adresse := "https://api.certspotter.com/v1/issuances?domain=" + url.QueryEscape(mot) + "&include_subdomains=true&expand=dns_names"
+	client := &http.Client{Timeout: 20 * time.Second}
+	reponse, err := client.Get(adresse)
+	if err != nil {
+		return nil
+	}
+	defer reponse.Body.Close()
+	if reponse.StatusCode != http.StatusOK {
+		return nil
+	}
+	corps, err := io.ReadAll(io.LimitReader(reponse.Body, 8*1024*1024))
+	if err != nil {
+		return nil
+	}
+	var entrees []struct {
+		Noms []string `json:"dns_names"`
+	}
+	if err := json.Unmarshal(corps, &entrees); err != nil {
+		return nil
+	}
+	var noms []string
+	for _, entree := range entrees {
+		noms = append(noms, entree.Noms...)
+	}
+	return noms
+}
+
+// depuisCrt interroge la transparence des certificats.
+func depuisCrt(mot string) []string {
+	adresse := "https://crt.sh/?q=%25." + url.QueryEscape(mot) + "&output=json"
+	client := &http.Client{Timeout: 25 * time.Second}
+	reponse, err := client.Get(adresse)
+	if err != nil {
+		return nil
+	}
+	defer reponse.Body.Close()
+	if reponse.StatusCode != http.StatusOK {
+		return nil
+	}
+	corps, err := io.ReadAll(io.LimitReader(reponse.Body, 8*1024*1024))
+	if err != nil {
+		return nil
+	}
+	var entrees []struct {
+		Nom string `json:"name_value"`
+	}
+	if err := json.Unmarshal(corps, &entrees); err != nil {
+		return nil
+	}
+	var noms []string
+	for _, entree := range entrees {
+		for _, nom := range strings.Split(entree.Nom, "\n") {
+			noms = append(noms, nom)
+		}
+	}
+	return noms
+}

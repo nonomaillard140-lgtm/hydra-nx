@@ -21,6 +21,19 @@ import (
 	"hydra/internal/store"
 )
 
+// paysTLD associe un code pays a son extension.
+var paysTLD = map[string]string{
+	"fr": "fr", "be": "be", "ch": "ch", "lu": "lu", "ca": "ca", "ma": "ma", "dz": "dz",
+	"tn": "tn", "sn": "sn", "ci": "ci", "cm": "cm", "us": "us", "gb": "uk", "uk": "uk",
+	"ie": "ie", "de": "de", "at": "at", "es": "es", "it": "it", "pt": "pt", "nl": "nl",
+	"dk": "dk", "se": "se", "no": "no", "fi": "fi", "pl": "pl", "cz": "cz", "sk": "sk",
+	"hu": "hu", "ro": "ro", "bg": "bg", "gr": "gr", "tr": "tr", "ru": "ru", "ua": "ua",
+	"br": "br", "ar": "ar", "mx": "mx", "cl": "cl", "co": "co", "pe": "pe", "au": "au",
+	"nz": "nz", "za": "za", "eg": "eg", "sa": "sa", "ae": "ae", "il": "il", "in": "in",
+	"id": "id", "th": "th", "vn": "vn", "jp": "jp", "kr": "kr", "cn": "cn", "hk": "hk",
+	"sg": "sg", "my": "my", "ph": "ph",
+}
+
 // prefixes essayes devant un domaine racine.
 var prefixes = []string{
 	"www", "m", "mobile", "mail", "smtp", "webmail", "imap", "pop", "ftp", "cpanel",
@@ -38,6 +51,8 @@ func runMoisson(args []string) error {
 	limite := jeu.Int("limite", 500, "nombre maximal de domaines retenus")
 	tlds := jeu.String("tlds", "fr,com,net,org,eu,be,ch,ca,io,co,info,biz,shop,store,app,dev,xyz,online,site,tech,pro,cloud,agency,studio,paris,quebec,swiss,work,life,world,network,digital,email,media", "extensions essayees pour un mot cle")
 	sousDomaines := jeu.Bool("sous-domaines", true, "enumere aussi les sous-domaines d'un domaine racine")
+	profondeur := jeu.Int("profondeur", 0, "nombre maximal d'etiquettes (0 = illimite, 2 = domaine et un sous-domaine)")
+	pays := jeu.String("pays", "", "codes pays separes par des virgules (fr,be,ch) ou tous")
 	depuis := jeu.String("depuis", "", "fichier ou - pour l'entree standard: extrait les domaines du texte")
 	nomListe := jeu.String("liste", "", "cree une liste HYDRA avec les domaines trouves")
 	donnees := jeu.String("data", "/var/lib/hydra", "repertoire de donnees pour -liste")
@@ -45,6 +60,19 @@ func runMoisson(args []string) error {
 	if err := jeu.Parse(args); err != nil {
 		return err
 	}
+	autorises := map[string]bool{}
+	for _, code := range strings.Split(strings.ToLower(*pays), ",") {
+		code = strings.TrimSpace(code)
+		if code == "" || code == "tous" || code == "*" {
+			continue
+		}
+		tld, ok := paysTLD[code]
+		if !ok {
+			return fmt.Errorf("pays inconnu: %s", code)
+		}
+		autorises[tld] = true
+	}
+
 	graine := nettoyer(*mot)
 	if graine == "" && *depuis == "" {
 		return fmt.Errorf("-mot ou -depuis requis")
@@ -70,7 +98,16 @@ func runMoisson(args []string) error {
 			}
 		}
 	} else {
-		for _, tld := range strings.Split(*tlds, ",") {
+		listeTLD := *tlds
+		if len(autorises) > 0 {
+			var choisis []string
+			for tld := range autorises {
+				choisis = append(choisis, tld)
+			}
+			sort.Strings(choisis)
+			listeTLD = strings.Join(choisis, ",")
+		}
+		for _, tld := range strings.Split(listeTLD, ",") {
 			tld = strings.TrimSpace(tld)
 			if tld != "" {
 				candidats = append(candidats, graine+"."+tld)
@@ -79,8 +116,20 @@ func runMoisson(args []string) error {
 		candidats = append(candidats, depuisSources(graine)...)
 	}
 
-	candidats = nettoyerListe(candidats, graine, racine)
+	candidats = nettoyerListe(candidats, graine, racine, autorises, *profondeur)
 	valides := valider(candidats, *limite)
+	if !racine && graine != "" && *sousDomaines && len(valides) > 0 {
+		var expansion []string
+		for i, trouve := range valides {
+			if i >= 10 || len(expansion) >= 3000 {
+				break
+			}
+			expansion = append(expansion, depuisSources(trouve)...)
+		}
+		expansion = nettoyerListe(expansion, "", true, autorises, *profondeur)
+		valides = append(valides, valider(expansion, *limite)...)
+	}
+	valides = uniques(valides, *limite)
 	if len(valides) == 0 {
 		return fmt.Errorf("aucun domaine ne resout pour %q", graine)
 	}
@@ -143,7 +192,7 @@ func nettoyer(brut string) string {
 }
 
 // nettoyerListe filtre, dedoublonne et borne les candidats.
-func nettoyerListe(candidats []string, graine string, racine bool) []string {
+func nettoyerListe(candidats []string, graine string, racine bool, autorises map[string]bool, profondeur int) []string {
 	vus := map[string]struct{}{}
 	var propres []string
 	for _, brut := range candidats {
@@ -151,8 +200,16 @@ func nettoyerListe(candidats []string, graine string, racine bool) []string {
 		if nom == "" || strings.Contains(nom, " ") || len(nom) > 253 || !strings.Contains(nom, ".") {
 			continue
 		}
+		if profondeur > 0 && strings.Count(nom, ".")+1 > profondeur {
+			continue
+		}
 		if graine != "" && !strings.Contains(nom, graine) {
 			continue
+		}
+		if len(autorises) > 0 {
+			if !autorises[nom[strings.LastIndex(nom, ".")+1:]] {
+				continue
+			}
 		}
 		if graine != "" && !racine && strings.Count(nom, ".") != 1 {
 			continue
@@ -165,6 +222,24 @@ func nettoyerListe(candidats []string, graine string, racine bool) []string {
 		if len(propres) >= 5000 {
 			break
 		}
+	}
+	return propres
+}
+
+// uniques trie, dedoublonne et borne une liste finale.
+func uniques(noms []string, limite int) []string {
+	vus := map[string]struct{}{}
+	var propres []string
+	for _, nom := range noms {
+		if _, deja := vus[nom]; deja {
+			continue
+		}
+		vus[nom] = struct{}{}
+		propres = append(propres, nom)
+	}
+	sort.Strings(propres)
+	if limite > 0 && len(propres) > limite {
+		propres = propres[:limite]
 	}
 	return propres
 }

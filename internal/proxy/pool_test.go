@@ -96,11 +96,25 @@ func TestColleParHote(t *testing.T) {
 		t.Fatal("aucun proxy choisi")
 	}
 	encore := pool.choisir("exemple.tld:80")
-	if choisi.String() != encore.String() {
-		t.Fatalf("proxy non colle: %s puis %s", choisi, encore)
+	if choisi.adresse.String() != encore.adresse.String() {
+		t.Fatalf("proxy non colle: %s puis %s", choisi.adresse, encore.adresse)
 	}
 	autre := pool.choisir("autre.tld:80")
 	if autre == nil {
 		t.Fatal("aucun proxy pour le second hote")
+	}
+}
+
+func TestFormatCourt(t *testing.T) {
+	pool := Nouveau("10.0.0.1:8080:utilisateur:secret\n10.0.0.2:3128", &http.Transport{})
+	if pool == nil || pool.Proxies() != 2 {
+		t.Fatalf("proxies non retenus")
+	}
+	premier := pool.entrees[0].adresse
+	if premier.Host != "10.0.0.1:8080" || premier.User == nil || premier.User.Username() != "utilisateur" || premier.Scheme != "socks5" {
+		t.Fatalf("premier proxy mal analyse: %s", premier)
+	}
+	if second := pool.entrees[1].adresse; second.Host != "10.0.0.2:3128" || second.User != nil {
+		t.Fatalf("second proxy mal analyse: %s", second)
 	}
 }

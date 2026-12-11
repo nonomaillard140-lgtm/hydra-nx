@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -127,6 +128,7 @@ func (p *Pool) RoundTrip(req *http.Request) (*http.Response, error) {
 		return reponse, nil
 	}
 	p.echec(proxy)
+	log.Printf("proxy %s en echec (%v), repli direct", proxy.adresse.Host, err)
 	return p.direct.RoundTrip(clone(req))
 }
 
@@ -154,6 +156,7 @@ func (p *Pool) choisir(hote string) *entree {
 		}
 		p.suivant = (p.suivant + i + 1) % len(p.entrees)
 		p.parHote[hote] = candidat
+		log.Printf("proxy: %s via %s", hote, candidat.adresse.Host)
 		return candidat
 	}
 	return nil

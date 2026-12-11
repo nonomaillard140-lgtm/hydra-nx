@@ -5,9 +5,11 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
+	"hydra/internal/mailer"
 	"hydra/internal/store"
 )
 
@@ -49,8 +51,27 @@ func Verifier(ctx context.Context, st *store.Store) (vivants, morts int) {
 		}
 		morts++
 		_ = st.SetHitStatus(ctx, hit.ID, 0, "dead")
+		nettoyer(hit)
 	}
 	return vivants, morts
+}
+
+// nettoyer retire le fichier laisse par une preuve morte, quand le vecteur
+// ne demande aucun identifiant.
+func nettoyer(hit store.Hit) {
+	vecteur, page, _ := strings.Cut(hit.Method, ":")
+	adresse, err := url.Parse(hit.SecretRedacted)
+	if err != nil || adresse.Path == "" {
+		return
+	}
+	switch vecteur {
+	case "put", "dav":
+		mailer.SupprimerPUT(hit.Host, adresse.Path)
+	case "elfinder", "kcfinder", "fckeditor":
+		if page != "" {
+			mailer.SupprimerEndpoint(hit.Host, page, adresse.Path, vecteur)
+		}
+	}
 }
 
 func vivant(ctx context.Context, client *http.Client, lien string) bool {

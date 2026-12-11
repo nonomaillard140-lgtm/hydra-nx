@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"hydra/internal/store"
@@ -23,7 +24,13 @@ func TestVerifier(t *testing.T) {
 		_, _ = w.Write([]byte("missing"))
 	}))
 	defer vivant.Close()
+	supprime := false
 	mort := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			supprime = true
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer mort.Close()
@@ -44,8 +51,14 @@ func TestVerifier(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, lien := range []string{vivant.URL + "/a.php?pass=x", mort.URL + "/b.php?pass=y"} {
-		if _, err := st.UpsertHit(ctx, store.Hit{CrackID: crack.ID, UserID: utilisateur.ID, Host: "127.0.0.1", Path: "/x.php", Vuln: "mailer-php",
-			Service: "php-mailer", SecretRedacted: lien, SecretHash: string(rune('a' + i)), Status: "valid"}); err != nil {
+		methode := "put:/"
+		if i == 0 {
+			methode = "adminer:/adminer.php"
+		}
+		adresse, _ := url.Parse(lien)
+		hote := adresse.Host
+		if _, err := st.UpsertHit(ctx, store.Hit{CrackID: crack.ID, UserID: utilisateur.ID, Host: hote, Path: "/x.php", Vuln: "mailer-php",
+			Service: "php-mailer", SecretRedacted: lien, SecretHash: string(rune('a' + i)), Status: "valid", Method: methode}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -59,5 +72,8 @@ func TestVerifier(t *testing.T) {
 	}
 	if len(hits) != 1 || hits[0].SecretRedacted != mort.URL+"/b.php?pass=y" {
 		t.Fatalf("preuve morte mal marquee: %+v", hits)
+	}
+	if !supprime {
+		t.Fatal("fichier mort non supprime")
 	}
 }

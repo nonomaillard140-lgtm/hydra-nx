@@ -6,7 +6,7 @@ import { DataTable, Empty, Field, PageTitle, date } from './ui';
 
 type Addon = { name: string; category: string; description: string };
 
-const statuts = ['detected', 'detected_unvalidated', 'invalid', 'invalid_local', 'valid', 'review', 'rejected', 'plausible'];
+const statuts = ['detected', 'detected_unvalidated', 'invalid', 'invalid_local', 'valid', 'review', 'rejected', 'plausible', 'dead'];
 
 export function HitsPage() {
   const [hits, setHits] = useState<Hit[]>([]); const [selection, setSelection] = useState<Hit | null>(null); const [envoi, setEnvoi] = useState(false); const [feedback, setFeedback] = useState(''); const [busy, setBusy] = useState(false); const [query, setQuery] = useState(''); const [service, setService] = useState(''); const [status, setStatus] = useState(''); const [error, setError] = useState(''); const [lienMailer, setLienMailer] = useState(''); const [envoiMailer, setEnvoiMailer] = useState(false); const [conflit, setConflit] = useState(false); const [adresseTest, setAdresseTest] = useState('');

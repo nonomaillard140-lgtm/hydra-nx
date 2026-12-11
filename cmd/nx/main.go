@@ -26,6 +26,7 @@ import (
 	"hydra/internal/publiclists"
 	"hydra/internal/scan"
 	"hydra/internal/store"
+	"hydra/internal/surveillance"
 )
 
 func main() {
@@ -162,6 +163,7 @@ func runServe(args []string) error {
 	server := api.NewServer(st, authService, scheduler, *secure || *tlsCert != "")
 	httpServer := &http.Server{Addr: *addr, Handler: server.Router(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20}
 	go cleanupLoop(ctx, st)
+	go surveillance.Boucle(ctx, st, time.Duration(intSetting(ctx, st, "survie_minutes", 360))*time.Minute)
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

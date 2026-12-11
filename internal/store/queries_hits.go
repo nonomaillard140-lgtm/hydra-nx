@@ -295,6 +295,12 @@ func (s *Store) HitCountSince(ctx context.Context, since time.Time) (int64, erro
 }
 
 // HitsByCrack retourne les expositions d'une crack sur un hôte, pour un propriétaire.
+// SetHitStatus change le statut d'une preuve.
+func (s *Store) SetHitStatus(ctx context.Context, id, userID int64, statut string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE hits SET status=? WHERE id=? AND (?=0 OR user_id=?)", statut, id, userID, userID)
+	return err
+}
+
 func (s *Store) HitsByCrack(ctx context.Context, userID, crackID int64, host string) ([]Hit, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+hitColumns+` FROM hits
 WHERE (?=0 OR user_id=?) AND crack_id=? AND host=? ORDER BY id DESC`, userID, userID, crackID, host)

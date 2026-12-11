@@ -10,6 +10,24 @@ import (
 	"time"
 )
 
+// TargetSet renvoie les cibles deja inventoriees par cet utilisateur.
+func (s *Store) TargetSet(ctx context.Context, userID int64) (map[string]struct{}, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT DISTINCT value FROM list_items WHERE list_id IN (SELECT id FROM lists WHERE user_id=?)", userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	vus := map[string]struct{}{}
+	for rows.Next() {
+		var valeur string
+		if err := rows.Scan(&valeur); err != nil {
+			return nil, err
+		}
+		vus[strings.ToLower(valeur)] = struct{}{}
+	}
+	return vus, rows.Err()
+}
+
 func (s *Store) CreateList(ctx context.Context, userID int64, name, kind string, items []string, authorized bool) (List, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 100 || (kind != "L7" && kind != "L4") {

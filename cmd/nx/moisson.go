@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -51,6 +52,8 @@ func runMoisson(args []string) error {
 	limite := jeu.Int("limite", 500, "nombre maximal de domaines retenus")
 	tlds := jeu.String("tlds", "fr,com,net,org,eu,be,ch,ca,io,co,info,biz,shop,store,app,dev,xyz,online,site,tech,pro,cloud,agency,studio,paris,quebec,swiss,work,life,world,network,digital,email,media", "extensions essayees pour un mot cle")
 	sousDomaines := jeu.Bool("sous-domaines", true, "enumere aussi les sous-domaines d'un domaine racine")
+	dedup := jeu.Bool("dedup", true, "ignore les domaines deja presents dans une liste du compte")
+	vivants := jeu.Bool("vivants", false, "ne garder que les hotes qui repondent en HTTP ou HTTPS")
 	profondeur := jeu.Int("profondeur", 0, "nombre maximal d'etiquettes (0 = illimite, 2 = domaine et un sous-domaine)")
 	pays := jeu.String("pays", "", "codes pays separes par des virgules (fr,be,ch) ou tous")
 	depuis := jeu.String("depuis", "", "fichier ou - pour l'entree standard: extrait les domaines du texte")
@@ -130,9 +133,43 @@ func runMoisson(args []string) error {
 		valides = append(valides, valider(expansion, *limite)...)
 	}
 	valides = uniques(valides, *limite)
-	if len(valides) == 0 {
-		return fmt.Errorf("aucun domaine ne resout pour %q", graine)
+	if *vivants {
+		valides = filtrerVivants(valides)
 	}
+	if len(valides) == 0 {
+		return fmt.Errorf("aucun domaine retenu pour %q", graine)
+	}
+
+	var st *store.Store
+	if *nomListe != "" {
+		ouvert, err := store.Open(context.Background(), *donnees)
+		if err != nil {
+			return err
+		}
+		defer ouvert.Close()
+		st = ouvert
+		utilisateur, err := st.UserByIdentity(context.Background(), *identite)
+		if err != nil {
+			return err
+		}
+		if deja, err := st.TargetSet(context.Background(), utilisateur.ID); *dedup && err == nil && len(deja) > 0 {
+			var nouveaux []string
+			for _, nom := range valides {
+				if _, connu := deja[nom]; !connu {
+					nouveaux = append(nouveaux, nom)
+				}
+			}
+			if ignores := len(valides) - len(nouveaux); ignores > 0 {
+				fmt.Printf("%d deja connus ignores\n", ignores)
+			}
+			valides = nouveaux
+		}
+		if len(valides) == 0 {
+			fmt.Println("aucun nouveau domaine")
+			return nil
+		}
+	}
+
 	contenu := strings.Join(valides, "\n") + "\n"
 	if *sortie == "" {
 		fmt.Print(contenu)
@@ -142,12 +179,7 @@ func runMoisson(args []string) error {
 		fmt.Printf("%d domaines ecrits dans %s\n", len(valides), *sortie)
 	}
 
-	if *nomListe != "" {
-		st, err := store.Open(context.Background(), *donnees)
-		if err != nil {
-			return err
-		}
-		defer st.Close()
+	if st != nil {
 		utilisateur, err := st.UserByIdentity(context.Background(), *identite)
 		if err != nil {
 			return err
@@ -224,6 +256,44 @@ func nettoyerListe(candidats []string, graine string, racine bool, autorises map
 		}
 	}
 	return propres
+}
+
+// filtrerVivants ne garde que les hotes qui repondent sur 443 ou 80.
+func filtrerVivants(noms []string) []string {
+	client := &http.Client{Timeout: 6 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	taches := make(chan string)
+	var mu sync.Mutex
+	var gardes []string
+	var attente sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		attente.Add(1)
+		go func() {
+			defer attente.Done()
+			for nom := range taches {
+				vivant := false
+				for _, schema := range []string{"https", "http"} {
+					reponse, err := client.Get(schema + "://" + nom + "/")
+					if err == nil {
+						reponse.Body.Close()
+						vivant = true
+						break
+					}
+				}
+				if vivant {
+					mu.Lock()
+					gardes = append(gardes, nom)
+					mu.Unlock()
+				}
+			}
+		}()
+	}
+	for _, nom := range noms {
+		taches <- nom
+	}
+	close(taches)
+	attente.Wait()
+	sort.Strings(gardes)
+	return gardes
 }
 
 // uniques trie, dedoublonne et borne une liste finale.

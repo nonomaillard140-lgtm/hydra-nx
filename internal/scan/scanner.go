@@ -120,7 +120,11 @@ func NewScanner(st *store.Store, timeout time.Duration, hostLimit int) *Scanner 
 		}
 		return nil
 	}
-	client := &http.Client{Transport: transport, Timeout: timeout + 5*time.Second, CheckRedirect: repli}
+	var acheminement http.RoundTripper = transport
+	if pool := proxy.Nouveau(st.StringSetting(context.Background(), "proxy_list", ""), transport); pool != nil {
+		acheminement = pool
+	}
+	client := &http.Client{Transport: acheminement, Timeout: timeout + 5*time.Second, CheckRedirect: repli}
 	empreinte := transport.Clone()
 	empreinte.DialTLSContext = tlsfp.Dial
 	clientFP := &http.Client{Transport: empreinte, Timeout: timeout + 5*time.Second, CheckRedirect: repli}

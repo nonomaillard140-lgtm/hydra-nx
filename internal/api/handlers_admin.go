@@ -164,7 +164,7 @@ func (s *Server) handleAdminUpdateSettings(w http.ResponseWriter, r *http.Reques
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	allowed := map[string]bool{"variants_extended": true, "concurrency": true, "timeout_seconds": true, "host_limit": true, "maintenance": true, "public_hits": true, "grace_hours": true, "js_ext": true, "waf_bypass": true, "uafr": true, "ajs": true, "ggb": true, "crawl": true, "requests_max": true, "survie_minutes": true}
+	allowed := map[string]bool{"variants_extended": true, "concurrency": true, "timeout_seconds": true, "host_limit": true, "maintenance": true, "public_hits": true, "grace_hours": true, "js_ext": true, "waf_bypass": true, "uafr": true, "ajs": true, "ggb": true, "crawl": true, "requests_max": true, "survie_minutes": true, "proxy_list": true}
 	for key, value := range request {
 		if !allowed[key] {
 			writeError(w, http.StatusBadRequest, "réglage non modifiable: "+key)

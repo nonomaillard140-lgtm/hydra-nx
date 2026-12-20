@@ -63,6 +63,8 @@ func (s *Server) handleCreateList(w http.ResponseWriter, r *http.Request) {
 		Kind       string   `json:"kind"`
 		Items      []string `json:"items"`
 		Authorized bool     `json:"authorized"`
+		Force      bool     `json:"force"`
+		DryRun     bool     `json:"dry_run"`
 	}
 	if !decodeJSON(w, r, &request) {
 		return
@@ -73,6 +75,36 @@ func (s *Server) handleCreateList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := currentUser(r.Context())
+	rejetes := []string{}
+	if !request.Force {
+		vus, err := s.store.DomainesVus(r.Context(), items, time.Now().UTC().Add(-60*24*time.Hour))
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, cleanMessage(err))
+			return
+		}
+		if len(vus) > 0 {
+			exclus := map[string]bool{}
+			for _, domaine := range vus {
+				exclus[domaine] = true
+			}
+			garde := items[:0]
+			for _, domaine := range items {
+				if !exclus[domaine] {
+					garde = append(garde, domaine)
+				}
+			}
+			items = garde
+			rejetes = vus
+		}
+	}
+	if request.DryRun {
+		writeJSON(w, http.StatusOK, map[string]any{"dry_run": true, "count": len(items), "skipped": len(rejetes), "rejected": rejetes})
+		return
+	}
+	if len(items) == 0 {
+		writeError(w, http.StatusBadRequest, "tous les domaines ont déjà été scannés")
+		return
+	}
 	item, err := s.store.CreateList(r.Context(), user.ID, request.Name, request.Kind, items, request.Authorized)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, cleanMessage(err))

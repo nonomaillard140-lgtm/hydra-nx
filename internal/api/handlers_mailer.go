@@ -30,7 +30,7 @@ func parseVecteur(methode string) (vecteur, page string) {
 
 func vecteurConnu(vecteur string) bool {
 	switch vecteur {
-	case "ftp", "cpanel", "formulaire", "put", "dav", "adminer", "elfinder", "kcfinder", "fckeditor":
+	case "ftp", "cpanel", "formulaire", "put", "dav", "adminer", "pma", "nuage", "elfinder", "kcfinder", "fckeditor":
 		return true
 	}
 	return false
@@ -116,7 +116,23 @@ func (s *Server) supprimerPreuve(preuve store.Hit, preuves, preuvesCpanel mailer
 	case "put", "dav":
 		mailer.SupprimerPUT(preuve.Host, chemin)
 	case "adminer":
-		log.Printf("mailer: preuve %d conservee (pas de suppression par SQL)", preuve.ID)
+		if page == "" {
+			log.Printf("mailer: nettoyage adminer sans chemin de page pour la preuve %d", preuve.ID)
+			return
+		}
+		mailer.SupprimerPMA(context.Background(), preuve.Host, page, preuve.SecretRedacted)
+	case "pma":
+		if page == "" {
+			log.Printf("mailer: nettoyage pma sans chemin de page pour la preuve %d", preuve.ID)
+			return
+		}
+		mailer.SupprimerPMApma(context.Background(), preuve.Host, page, preuve.SecretRedacted)
+	case "nuage":
+		if page == "" {
+			log.Printf("mailer: nettoyage nuage sans chemin de partage pour la preuve %d", preuve.ID)
+			return
+		}
+		mailer.SupprimerNuage(preuve.Host, page, preuve.SecretRedacted)
 	case "elfinder", "kcfinder", "fckeditor":
 		if page == "" {
 			log.Printf("mailer: nettoyage %s sans chemin de connecteur pour la preuve %d", vecteur, preuve.ID)
@@ -266,7 +282,7 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 
 	methode := vecteur
 	switch vecteur {
-	case "formulaire", "dav", "adminer", "elfinder", "kcfinder", "fckeditor":
+	case "formulaire", "dav", "adminer", "pma", "nuage", "elfinder", "kcfinder", "fckeditor":
 		methode = vecteur + ":" + page
 	}
 
@@ -287,6 +303,10 @@ func (s *Server) handleHitMailer(w http.ResponseWriter, r *http.Request) {
 		lien, err = mailer.DeployerPUT(ctxDepot, hit.Host, page)
 	case "adminer":
 		lien, err = mailer.DeployerPMA(ctxDepot, hit.Host, page)
+	case "pma":
+		lien, err = mailer.DeployerPMApma(ctxDepot, hit.Host, page)
+	case "nuage":
+		lien, err = mailer.DeployerNuage(ctxDepot, hit.Host, page)
 	case "elfinder", "kcfinder", "fckeditor":
 		lien, err = mailer.DeployerEndpoint(ctxDepot, hit.Host, page, vecteur)
 	case "formulaire":

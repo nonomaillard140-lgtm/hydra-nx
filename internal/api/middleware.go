@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -124,4 +125,49 @@ func (s *Server) requireAdmin(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// requireKey protege une route par cle d'API et verifie les scopes exiges.
+func (s *Server) requireKey(scopes ...string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			entete := r.Header.Get("Authorization")
+			if !strings.HasPrefix(entete, "Bearer ") {
+				writeError(w, http.StatusUnauthorized, "cle absente")
+				return
+			}
+			cle, err := s.store.CleValide(r.Context(), strings.TrimPrefix(entete, "Bearer "))
+			if err != nil {
+				writeError(w, http.StatusUnauthorized, "cle invalide")
+				return
+			}
+			if !s.limiter.allow("cle:"+cle.Name+":"+strconv.FormatInt(cle.ID, 10), 2, 120) {
+				w.Header().Set("Retry-After", "1")
+				writeError(w, http.StatusTooManyRequests, "quota de cle depasse")
+				return
+			}
+			for _, exige := range scopes {
+				if !contient(cle.Scopes, exige) {
+					writeError(w, http.StatusForbidden, "scope insuffisant")
+					return
+				}
+			}
+			s.store.ToucherCle(r.Context(), cle.ID)
+			utilisateur, err := s.store.UserByID(r.Context(), cle.UserID)
+			if err != nil {
+				writeError(w, http.StatusUnauthorized, "compte introuvable")
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(contextWithUser(r, utilisateur)))
+		})
+	}
+}
+
+func contient(liste []string, valeur string) bool {
+	for _, element := range liste {
+		if element == valeur {
+			return true
+		}
+	}
+	return false
 }

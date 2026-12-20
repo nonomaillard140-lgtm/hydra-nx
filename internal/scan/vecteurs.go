@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"hydra/internal/nuage"
 	"hydra/internal/pma"
 	"hydra/internal/score"
 	"hydra/internal/store"
@@ -42,6 +43,12 @@ func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host
 	}
 	if budget.prendre() {
 		stats.Noter("adminer", s.decouvrirAdminer(ctx, crack, host, base))
+	}
+	if budget.prendre() {
+		stats.Noter("pma", s.decouvrirPma(ctx, crack, host, base))
+	}
+	if budget.prendre() {
+		stats.Noter("nuage", s.decouvrirNuage(ctx, crack, host, base))
 	}
 	if s.store.StringSetting(ctx, "crawl", "true") == "true" {
 		stats.Noter("exploration", s.decouvrirFormulaires(ctx, crack, host, base, budget))
@@ -96,6 +103,33 @@ func (s *Scanner) decouvrirAdminer(ctx context.Context, crack store.Crack, host 
 		}
 		s.enregistrerVecteur(ctx, crack, host, "adminer", chemin, "client SQL ouvert sur "+chemin)
 		return "ouvert sur " + chemin
+	}
+	return "absent"
+}
+
+// champLoginPma reconnait le formulaire d'authentification de phpMyAdmin.
+var champLoginPma = regexp.MustCompile(`(?i)name="pma_username"`)
+
+// decouvrirPma cherche un phpMyAdmin ouvert ou accessible par identifiants par defaut.
+func (s *Scanner) decouvrirPma(ctx context.Context, crack store.Crack, host string, base *url.URL) string {
+	for _, chemin := range pma.CheminsPma {
+		adresse := base.Scheme + "://" + base.Host + chemin
+		reponse, err := s.envoyerLimite(ctx, http.MethodGet, adresse, nil, nil, 512*1024)
+		if err != nil || reponse.Status != 200 {
+			continue
+		}
+		ouvert := pma.OuvertPma(reponse.Body)
+		if !ouvert {
+			if !champLoginPma.Match(reponse.Body) || !pma.Accessible(ctx, adresse) {
+				continue
+			}
+		}
+		etat := "ouvert"
+		if !ouvert {
+			etat = "accessible par identifiants par defaut"
+		}
+		s.enregistrerVecteur(ctx, crack, host, "pma", chemin, "phpMyAdmin "+etat+" sur "+chemin)
+		return etat + " sur " + chemin
 	}
 	return "absent"
 }
@@ -277,4 +311,45 @@ func (s *Scanner) enregistrerVecteur(ctx context.Context, crack store.Crack, hos
 	if s.OnHit != nil {
 		s.OnHit(hit)
 	}
+}
+
+// prefixesNuage liste les sous-dossiers ou une instance peut etre installee.
+var prefixesNuage = []string{"", "/nuage/", "/nextcloud/", "/cloud/", "/owncloud/", "/fichiers/"}
+
+// decouvrirNuage cherche une instance Nextcloud et un partage public ouvert.
+func (s *Scanner) decouvrirNuage(ctx context.Context, crack store.Crack, host string, base *url.URL) string {
+	for _, prefixe := range prefixesNuage {
+		if prefixe == "" {
+			prefixe = "/"
+		}
+		adresse := base.Scheme + "://" + base.Host + prefixe + "status.php"
+		reponse, err := s.envoyerLimite(ctx, http.MethodGet, adresse, nil, nil, 64*1024)
+		if err != nil || reponse.Status != 200 || !nuage.EstNextcloud(reponse.Body) {
+			continue
+		}
+		accueil := base.Scheme + "://" + base.Host + prefixe
+		page, err := s.envoyerLimite(ctx, http.MethodGet, accueil, nil, nil, 256*1024)
+		if err != nil || page.Status != 200 {
+			return "instance sans partage visible"
+		}
+		jetons := nuage.Jetons(page.Body)
+		for _, ajoute := range strings.Split(s.store.StringSetting(ctx, "nuage_jetons", ""), ",") {
+			if ajoute = strings.TrimSpace(ajoute); ajoute != "" {
+				jetons = append(jetons, ajoute)
+			}
+		}
+		for i, jeton := range jetons {
+			if i >= 5 {
+				break
+			}
+			if !nuage.PartageOuvert(ctx, base.Scheme+"://"+base.Host+prefixe, jeton) {
+				continue
+			}
+			chemin := prefixe + "public.php/dav/files/" + jeton + "/"
+			s.enregistrerVecteur(ctx, crack, host, "nuage", chemin, "partage Nextcloud public "+jeton)
+			return "partage ouvert " + jeton
+		}
+		return "instance sans partage ouvert"
+	}
+	return "absent"
 }

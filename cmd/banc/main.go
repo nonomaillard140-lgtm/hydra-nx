@@ -70,9 +70,7 @@ func main() {
 					delete(stock, r.URL.Path)
 					repondre(w, http.StatusNoContent, "")
 				default:
-					if !lireFichier(stock, w, r) {
-						repondre(w, http.StatusNotFound, "")
-					}
+					servirExecute(stock, w, r)
 				}
 			})
 		}},
@@ -95,9 +93,7 @@ func main() {
 					delete(stock, r.URL.Path)
 					repondre(w, http.StatusNoContent, "")
 				default:
-					if !lireFichier(stock, w, r) {
-						repondre(w, http.StatusNotFound, "")
-					}
+					servirExecute(stock, w, r)
 				}
 			})
 		}},
@@ -122,9 +118,7 @@ func main() {
 					delete(stock, r.URL.Path)
 					repondre(w, http.StatusNoContent, "")
 				default:
-					if !lireFichier(stock, w, r) {
-						repondre(w, http.StatusNotFound, "")
-					}
+					servirExecute(stock, w, r)
 				}
 			})
 		}},
@@ -148,9 +142,7 @@ func main() {
 					stock["/"+nom] = source
 					repondre(w, http.StatusOK, `{"added":[{"name":"`+nom+`"}]}`)
 				default:
-					if !lireFichier(stock, w, r) {
-						repondre(w, http.StatusNotFound, "")
-					}
+					servirExecute(stock, w, r)
 				}
 			})
 		}},
@@ -171,9 +163,7 @@ func main() {
 					stock["/upload/"+nom] = source
 					repondre(w, http.StatusOK, `{"files":[{"url":"/upload/`+nom+`"}]}`)
 				default:
-					if !lireFichier(stock, w, r) {
-						repondre(w, http.StatusNotFound, "")
-					}
+					servirExecute(stock, w, r)
 				}
 			})
 		}},
@@ -194,9 +184,7 @@ func main() {
 					stock["/userfiles/"+nom] = source
 					repondre(w, http.StatusOK, `<Connector><Url>/userfiles/`+nom+`</Url></Connector>`)
 				default:
-					if !lireFichier(stock, w, r) {
-						repondre(w, http.StatusNotFound, "")
-					}
+					servirExecute(stock, w, r)
 				}
 			})
 		}},
@@ -227,9 +215,38 @@ func main() {
 					stock["/files/"+nom] = source
 					repondre(w, http.StatusOK, `<a href="/files/`+nom+`">lien</a>`)
 				default:
-					if !lireFichier(stock, w, r) {
-						repondre(w, http.StatusNotFound, "")
+					servirExecute(stock, w, r)
+				}
+			})
+		}},
+		{nom: "phpMyAdmin php coupe", vecteur: "pma:/pma/", deploiementOK: true, montage: func() *httptest.Server {
+			stock := fichiers()
+			return serveur(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/pma/":
+					repondre(w, http.StatusOK, `phpMyAdmin <input type="hidden" name="token" value="p2">`)
+				case r.URL.Path == "/pma/index.php" && r.URL.Query().Get("route") == "/sql":
+					_ = r.ParseForm()
+					requete := r.PostFormValue("sql_query")
+					debut := strings.Index(requete, "SELECT '")
+					marque := "' INTO OUTFILE '"
+					fin := strings.Index(requete, marque)
+					if debut < 0 || fin < 0 {
+						repondre(w, http.StatusOK, "Erreur : requete invalide")
+						return
 					}
+					contenu := requete[debut+len("SELECT '") : fin]
+					chemin := strings.SplitN(requete[fin+len(marque):], "'", 2)[0]
+					stock["/"+chemin[strings.LastIndex(chemin, "/")+1:]] = contenu
+					repondre(w, http.StatusOK, "Requete executee avec succes")
+				default:
+					if _, coupe := stock["/.htaccess"]; !coupe && (strings.HasSuffix(r.URL.Path, ".php") || strings.HasSuffix(r.URL.Path, ".phtml")) {
+						if _, existe := stock[r.URL.Path]; existe {
+							repondre(w, http.StatusOK, string(source))
+							return
+						}
+					}
+					servirExecute(stock, w, r)
 				}
 			})
 		}},
@@ -251,9 +268,78 @@ func main() {
 					stock["/"+chemin[strings.LastIndex(chemin, "/")+1:]] = source
 					repondre(w, http.StatusOK, `<div class="message">Query OK</div>`)
 				default:
-					if !lireFichier(stock, w, r) {
-						repondre(w, http.StatusNotFound, "")
+					servirExecute(stock, w, r)
+				}
+			})
+		}},
+		{nom: "phpMyAdmin par identifiants", vecteur: "pma:/pma/", deploiementOK: true, montage: func() *httptest.Server {
+			stock := fichiers()
+			return serveur(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/pma/" && r.Method == http.MethodGet:
+					if _, err := r.Cookie("pma"); err == nil {
+						repondre(w, http.StatusOK, `phpMyAdmin <input type="hidden" name="token" value="p2">`)
+						return
 					}
+					repondre(w, http.StatusOK, `<form method="post" action="index.php">phpMyAdmin <input type="hidden" name="token" value="p1"><input type="hidden" name="server" value="1"><input name="pma_username"><input name="pma_password" type="password"></form>`)
+				case r.URL.Path == "/pma/index.php" && r.URL.Query().Get("route") == "/sql":
+					_ = r.ParseForm()
+					requete := r.PostFormValue("sql_query")
+					debut := strings.Index(requete, "SELECT '")
+					marque := "' INTO OUTFILE '"
+					fin := strings.Index(requete, marque)
+					if debut < 0 || fin < 0 {
+						repondre(w, http.StatusOK, "Erreur : requete invalide")
+						return
+					}
+					contenu := requete[debut+len("SELECT '") : fin]
+					chemin := strings.SplitN(requete[fin+len(marque):], "'", 2)[0]
+					stock["/"+chemin[strings.LastIndex(chemin, "/")+1:]] = contenu
+					repondre(w, http.StatusOK, "Requete executee avec succes")
+				case r.URL.Path == "/pma/index.php" && r.Method == http.MethodPost:
+					_ = r.ParseForm()
+					if r.PostFormValue("pma_username") != "root" || r.PostFormValue("pma_password") != "" {
+						repondre(w, http.StatusOK, `<form>phpMyAdmin <input name="pma_username"></form>`)
+						return
+					}
+					http.SetCookie(w, &http.Cookie{Name: "pma", Value: "1", Path: "/"})
+					repondre(w, http.StatusOK, `phpMyAdmin <input type="hidden" name="token" value="p2">`)
+				default:
+					servirExecute(stock, w, r)
+				}
+			})
+		}},
+		{nom: "phpMyAdmin ferme", montage: func() *httptest.Server {
+			return serveur(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/pma/" || r.URL.Path == "/pma/index.php" {
+					repondre(w, http.StatusOK, `<form method="post">phpMyAdmin <input type="hidden" name="token" value="p1"><input name="pma_username"><input name="pma_password"></form>`)
+					return
+				}
+				repondre(w, http.StatusNotFound, "")
+			})
+		}},
+		{nom: "partage Nextcloud", vecteur: "nuage:/public.php/dav/files/AbCdEf123456/", deploiementOK: true, montage: func() *httptest.Server {
+			stock := fichiers()
+			return serveur(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/status.php":
+					repondre(w, http.StatusOK, `{"installed":true,"productname":"Nextcloud","version":"28.0.1.1"}`)
+				case r.URL.Path == "/":
+					repondre(w, http.StatusOK, `<html><a href="/s/AbCdEf123456">partage</a></html>`)
+				case r.Method == "PROPFIND":
+					repondre(w, 207, `<?xml version="1.0"?><d:multistatus/>`)
+				case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/public.php/dav/files/AbCdEf123456/"):
+					stock[r.URL.Path] = source
+					w.WriteHeader(http.StatusCreated)
+				case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/public.php/dav/files/AbCdEf123456/"):
+					if _, existe := stock[r.URL.Path]; !existe {
+						repondre(w, http.StatusNotFound, "")
+						return
+					}
+					delete(stock, r.URL.Path)
+					w.WriteHeader(http.StatusNoContent)
+				default:
+					servirExecute(stock, w, r)
 				}
 			})
 		}},
@@ -355,6 +441,19 @@ func main() {
 	}
 }
 
+// servirExecute sert un fichier depose comme si PHP l'avait execute.
+func servirExecute(stock map[string]string, w http.ResponseWriter, r *http.Request) {
+	if _, existe := stock[r.URL.Path]; !existe {
+		repondre(w, http.StatusNotFound, "")
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, ".php") || strings.HasSuffix(r.URL.Path, ".phtml") {
+		repondre(w, http.StatusOK, "missing")
+		return
+	}
+	repondre(w, http.StatusOK, stock[r.URL.Path])
+}
+
 func tronque(texte string, taille int) string {
 	if len(texte) <= taille {
 		return texte
@@ -375,6 +474,10 @@ func deployer(ctx context.Context, vecteur, cible string) (string, error) {
 		return mailer.DeployerEndpoint(ctx, cible, chemin, nom)
 	case "adminer":
 		return mailer.DeployerPMA(ctx, cible, chemin)
+	case "pma":
+		return mailer.DeployerPMApma(ctx, cible, chemin)
+	case "nuage":
+		return mailer.DeployerNuage(ctx, cible, chemin)
 	}
 	return "", fmt.Errorf("vecteur inconnu %q", nom)
 }
@@ -387,6 +490,10 @@ func supprimer(vecteur, cible, lien string) {
 		mailer.SupprimerPUT(cible, adresse.Path)
 	case "elfinder", "kcfinder", "fckeditor":
 		mailer.SupprimerEndpoint(cible, chemin, adresse.Path, nom)
+	case "pma":
+		mailer.SupprimerPMApma(context.Background(), cible, chemin, lien)
+	case "nuage":
+		mailer.SupprimerNuage(cible, chemin, lien)
 	}
 }
 

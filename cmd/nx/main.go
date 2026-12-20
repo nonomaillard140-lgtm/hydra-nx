@@ -24,9 +24,11 @@ import (
 	"hydra/internal/license"
 	"hydra/internal/notify"
 	"hydra/internal/publiclists"
+	"hydra/internal/recheck"
 	"hydra/internal/scan"
 	"hydra/internal/store"
 	"hydra/internal/surveillance"
+	"hydra/internal/webhook"
 )
 
 func main() {
@@ -60,6 +62,8 @@ func main() {
 		err = runMoisson(os.Args[2:])
 	case "cleanup":
 		err = runCleanup(os.Args[2:])
+	case "reglage":
+		err = runReglage(os.Args[2:])
 	case "version":
 		fmt.Printf("nx 1.0.0 %s/%s\n", runtime.GOOS, runtime.GOARCH)
 	case "help", "--help", "-h":
@@ -165,6 +169,8 @@ func runServe(args []string) error {
 	}
 	scheduler := newScheduler(ctx, st)
 	scheduler.Start(ctx)
+	go recheck.Boucle(ctx, st)
+	go webhook.Boucle(ctx, st)
 	defer scheduler.Stop()
 	server := api.NewServer(st, authService, scheduler, *secure || *tlsCert != "")
 	httpServer := &http.Server{Addr: *addr, Handler: server.Router(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20}
@@ -208,6 +214,8 @@ func runWorker(args []string) error {
 	scheduler := newScheduler(ctx, st)
 	scheduler.Start(ctx)
 	cleanupLoop(ctx, st)
+	go recheck.Boucle(ctx, st)
+	go webhook.Boucle(ctx, st)
 	scheduler.Stop()
 	return nil
 }
@@ -350,6 +358,34 @@ func runPublishList(args []string) error {
 		return err
 	}
 	fmt.Printf("Publié: id=%d lignes=%d sha256=%s\n", item.ID, item.Lines, item.SHA256)
+	return nil
+}
+
+func runReglage(args []string) error {
+	fs := flag.NewFlagSet("reglage", flag.ContinueOnError)
+	data := dataFlag(fs)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	reste := fs.Args()
+	if len(reste) < 1 {
+		return errors.New("usage: nx reglage <cle> [valeur]")
+	}
+	st, err := openStore(context.Background(), *data, true)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	cle := reste[0]
+	if len(reste) == 1 {
+		fmt.Println(st.StringSetting(context.Background(), cle, ""))
+		return nil
+	}
+	valeur := strings.Join(reste[1:], " ")
+	if err := st.SetSetting(context.Background(), cle, valeur); err != nil {
+		return err
+	}
+	fmt.Printf("%s = %s\n", cle, valeur)
 	return nil
 }
 

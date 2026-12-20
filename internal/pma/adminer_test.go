@@ -70,13 +70,22 @@ func TestDossiers(t *testing.T) {
 	if len(dossiers) == 0 {
 		t.Fatal("aucun dossier")
 	}
-	trouve := false
-	for _, dossier := range dossiers {
-		if strings.Contains(dossier, "lab.exemple.tld") {
-			trouve = true
+	var home, uploads bool
+	for _, cible := range dossiers {
+		if cible.Url == "" {
+			t.Fatalf("cible sans URL: %v", cible)
+		}
+		if strings.HasPrefix(cible.Absolu, "/home/lab.exemple.tld/") {
+			home = true
+		}
+		if strings.HasSuffix(cible.Absolu, "uploads/") && cible.Url == "/uploads/" {
+			uploads = true
 		}
 	}
-	if !trouve {
-		t.Fatalf("hote absent des dossiers: %v", dossiers)
+	if !home {
+		t.Fatalf("dossier personnel absent: %v", dossiers)
+	}
+	if !uploads {
+		t.Fatalf("dossier d'upload absent: %v", dossiers)
 	}
 }

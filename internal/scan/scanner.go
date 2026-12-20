@@ -35,6 +35,7 @@ import (
 	"hydra/internal/mandrillcheck"
 	"hydra/internal/nvca"
 	"hydra/internal/o365check"
+	"hydra/internal/pma"
 	"hydra/internal/postmarkcheck"
 	"hydra/internal/proxy"
 	"hydra/internal/r2s"
@@ -129,6 +130,8 @@ func NewScanner(st *store.Store, timeout time.Duration, hostLimit int) *Scanner 
 	empreinte := transport.Clone()
 	empreinte.DialTLSContext = tlsfp.Dial
 	clientFP := &http.Client{Transport: empreinte, Timeout: timeout + 5*time.Second, CheckRedirect: repli}
+	pma.Client = client
+	pma.ReglerIdentifiants(st.StringSetting(context.Background(), "sql_identifiants", ""))
 	return &Scanner{store: st, client: client, clientFP: clientFP, limiter: NewHostLimiter(hostLimit), addons: addons.NewRegistry()}
 }
 
@@ -180,6 +183,7 @@ func (s *Scanner) RunCrack(ctx context.Context, crackID int64) error {
 		}(target)
 	}
 	attente.Wait()
+	_ = s.store.MarquerVus(context.WithoutCancel(ctx), list.Items, time.Now().UTC())
 	return s.store.SetCrackStatus(context.WithoutCancel(ctx), crack.ID, "completed", store.MarshalJSON(&stats))
 }
 
@@ -654,13 +658,20 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 		}
 		smtpUsable := result.Status == addons.StatusPlausible && (service == "smtp" || service == "o365")
 		secretEnc, _ := s.store.Encrypt(finding.Value)
+		statut := string(result.Status)
+		if result.Status == addons.StatusDetected {
+			statut = "raw"
+		}
 		hit, err := s.store.UpsertHit(ctx, store.Hit{CrackID: crack.ID, UserID: crack.UserID, Host: host, Path: requestPath,
 			Vuln: exposure.Vuln, Service: service, SecretRedacted: finding.Redacted, SecretHash: s.store.Fingerprint(finding.ValueHash), SecretEnc: secretEnc,
-			Status: string(result.Status), Points: rating.Points, CashScore: rating.Priority, SMTPUsable: smtpUsable})
+			Status: statut, Points: rating.Points, CashScore: rating.Priority, SMTPUsable: smtpUsable})
 		if err != nil {
 			return created, err
 		}
 		encoded, _ := json.Marshal(result)
+		if charge, err := json.Marshal(hit); err == nil {
+			_ = s.store.EmpilerLivraison(ctx, crack.UserID, "hit.created", charge)
+		}
 		if err := s.store.RecordHitCheck(ctx, hit.ID, service, string(encoded)); err != nil {
 			return created, err
 		}

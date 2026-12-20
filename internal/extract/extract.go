@@ -276,6 +276,9 @@ func Detect(requestPath string, body []byte) (Exposure, bool) {
 		findings = append(findings, HighEntropyFindings(body)...)
 		return Exposure{Vuln: "backup_exposure", Confidence: 65, Summary: "Sauvegarde ou métadonnées accessibles", Findings: findings}, len(body) > 24
 	default:
+		if clefs := ParseMotifs(body); len(clefs) > 0 {
+			return Exposure{Vuln: "key_exposure", Confidence: 70, Summary: "Cles de fournisseur exposees", Findings: clefs}, true
+		}
 		findings := HighEntropyFindings(body)
 		return Exposure{Vuln: "secret_pattern", Confidence: 55, Summary: "Motif à forte entropie détecté, revue manuelle requise", Findings: findings}, len(findings) > 0
 	}

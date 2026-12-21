@@ -1,0 +1,122 @@
+package api_test
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"hydra/internal/api"
+	"hydra/internal/auth"
+	"hydra/internal/scan"
+	"hydra/internal/store"
+)
+
+func webhookEnv(t *testing.T) (string, *store.Store, int64) {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	u, err := st.CreateUser(ctx, "w@example.com", "webhookeur", "x", "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(api.NewServer(st, auth.NewService(st), scan.NewScheduler(st, 1, 2, 2), false).Router())
+	t.Cleanup(srv.Close)
+	return srv.URL, st, u.ID
+}
+
+func appelWebhook(t *testing.T, base, cle, methode, chemin, corps string) *http.Response {
+	t.Helper()
+	requete, _ := http.NewRequest(methode, base+chemin, bytes.NewBufferString(corps))
+	requete.Header.Set("Authorization", "Bearer "+cle)
+	requete.Header.Set("Content-Type", "application/json")
+	reponse, err := http.DefaultClient.Do(requete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { reponse.Body.Close() })
+	return reponse
+}
+
+func TestWebhookValidation(t *testing.T) {
+	base, st, userID := webhookEnv(t)
+	cle, err := st.CreerCle(context.Background(), userID, "t", []string{"read", "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cas := []struct{ nom, corps string }{
+		{"url vide", `{"url":""}`},
+		{"schema ftp", `{"url":"ftp://x"}`},
+		{"sans hote", `{"url":"http://"}`},
+		{"evenement inconnu", `{"url":"http://127.0.0.1:1/x","events":["toto"]}`},
+	}
+	for _, c := range cas {
+		if reponse := appelWebhook(t, base, cle, http.MethodPost, "/api/v1/webhooks", c.corps); reponse.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%s: code %d", c.nom, reponse.StatusCode)
+		}
+	}
+}
+
+func TestWebhookCreationEtSuppression(t *testing.T) {
+	base, st, userID := webhookEnv(t)
+	cle, err := st.CreerCle(context.Background(), userID, "t", []string{"read", "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reponse := appelWebhook(t, base, cle, http.MethodPost, "/api/v1/webhooks", `{"url":"http://127.0.0.1:1/h","events":["hit.created","hit.created"]}`)
+	if reponse.StatusCode != http.StatusCreated {
+		t.Fatalf("creation: %d", reponse.StatusCode)
+	}
+	liste, err := st.Webhooks(context.Background(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(liste) != 1 || len(liste[0].Events) != 1 || liste[0].Secret == "" || !liste[0].Active {
+		t.Fatalf("webhook mal enregistre: %+v", liste)
+	}
+	if reponse := appelWebhook(t, base, cle, http.MethodDelete, "/api/v1/webhooks/999", ""); reponse.StatusCode != http.StatusNotFound {
+		t.Fatalf("suppression inconnue: %d", reponse.StatusCode)
+	}
+	if reponse := appelWebhook(t, base, cle, http.MethodGet, "/api/v1/webhooks/999/deliveries", ""); reponse.StatusCode != http.StatusNotFound {
+		t.Fatalf("journal inconnu: %d", reponse.StatusCode)
+	}
+	if reponse := appelWebhook(t, base, cle, http.MethodDelete, "/api/v1/webhooks/1", ""); reponse.StatusCode != http.StatusNoContent {
+		t.Fatalf("suppression: %d", reponse.StatusCode)
+	}
+}
+
+func TestWebhookPlafondEtCloisonnement(t *testing.T) {
+	base, st, userID := webhookEnv(t)
+	ctx := context.Background()
+	cle, err := st.CreerCle(ctx, userID, "t", []string{"read", "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 10; i++ {
+		if reponse := appelWebhook(t, base, cle, http.MethodPost, "/api/v1/webhooks", `{"url":"http://127.0.0.1:1/h"}`); reponse.StatusCode != http.StatusCreated {
+			t.Fatalf("creation %d: %d", i, reponse.StatusCode)
+		}
+	}
+	if reponse := appelWebhook(t, base, cle, http.MethodPost, "/api/v1/webhooks", `{"url":"http://127.0.0.1:1/h"}`); reponse.StatusCode != http.StatusConflict {
+		t.Fatalf("plafond: %d", reponse.StatusCode)
+	}
+	autre, err := st.CreateUser(ctx, "z@example.com", "autre", "x", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleAutre, err := st.CreerCle(ctx, autre.ID, "t", []string{"read", "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reponse := appelWebhook(t, base, cleAutre, http.MethodGet, "/api/v1/webhooks/1/deliveries", ""); reponse.StatusCode != http.StatusNotFound {
+		t.Fatalf("cloisonnement: %d", reponse.StatusCode)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -72,11 +73,19 @@ func TestPasseLivreEtSigne(t *testing.T) {
 	if err := Passe(ctx, st, srv.Client()); err != nil {
 		t.Fatalf("passe: %v", err)
 	}
-	if corps != `{"id":7}` {
-		t.Fatalf("charge recue: %q", corps)
+	var enveloppe struct {
+		Event string          `json:"event"`
+		At    int64           `json:"at"`
+		Data  json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(corps), &enveloppe); err != nil {
+		t.Fatalf("enveloppe illisible: %v", err)
+	}
+	if enveloppe.Event != "hit.created" || string(enveloppe.Data) != `{"id":7}` || enveloppe.At == 0 {
+		t.Fatalf("enveloppe inattendue: %s", corps)
 	}
 	if evenement != "hit.created" {
-		t.Fatalf("evenement: %q", evenement)
+		t.Fatalf("en-tete: %q", evenement)
 	}
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(corps))

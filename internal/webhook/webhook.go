@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strconv"
 	"time"
 
 	"hydra/internal/store"
@@ -26,9 +27,16 @@ func Boucle(ctx context.Context, st *store.Store) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	client := &http.Client{Timeout: 10 * time.Second}
+	tours := 0
 	for {
 		if err := Passe(ctx, st, client); err != nil {
 			log.Printf("webhook: %v", err)
+		}
+		tours++
+		if tours%1800 == 0 {
+			if n, err := st.PurgerLivraisons(ctx, time.Now().UTC().Add(-30*24*time.Hour)); err == nil && n > 0 {
+				log.Printf("webhook: %d livraisons purgees", n)
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -65,6 +73,7 @@ func envoyer(ctx context.Context, client *http.Client, l store.Livraison) (int, 
 	}
 	demande.Header.Set("Content-Type", "application/json")
 	demande.Header.Set("X-Tiger-Event", l.Evenement)
+	demande.Header.Set("X-Tiger-Delivery", strconv.FormatInt(l.ID, 10))
 	demande.Header.Set("X-Tiger-Signature", Signature(l.Secret, []byte(l.Charge)))
 	reponse, err := client.Do(demande)
 	if err != nil {

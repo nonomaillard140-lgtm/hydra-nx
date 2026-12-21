@@ -2,6 +2,10 @@ package api
 
 import (
 	"net/http"
+	"net/url"
+	"strings"
+
+	"hydra/internal/store"
 	"time"
 
 	"hydra/internal/discover"
@@ -142,10 +146,32 @@ func (s *Server) handleCreerWebhook(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	if len(request.Events) == 0 {
-		request.Events = []string{"hit.created", "job.finished"}
+	lien, err := url.Parse(strings.TrimSpace(request.Url))
+	if err != nil || lien.Host == "" || (lien.Scheme != "http" && lien.Scheme != "https") {
+		writeError(w, http.StatusBadRequest, "url invalide, http ou https attendu")
+		return
 	}
-	secret, err := s.store.CreerWebhook(r.Context(), currentUser(r.Context()).ID, request.Url, request.Events)
+	events := store.Uniques(request.Events)
+	if len(events) == 0 {
+		events = store.Evenements
+	}
+	for _, e := range events {
+		if !store.EvenementConnu(e) {
+			writeError(w, http.StatusBadRequest, "evenement inconnu: "+e)
+			return
+		}
+	}
+	utilisateur := currentUser(r.Context()).ID
+	nombre, err := s.store.CompterWebhooks(r.Context(), utilisateur)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, cleanMessage(err))
+		return
+	}
+	if nombre >= 10 {
+		writeError(w, http.StatusConflict, "limite de 10 webhooks atteinte")
+		return
+	}
+	secret, err := s.store.CreerWebhook(r.Context(), utilisateur, lien.String(), events)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, cleanMessage(err))
 		return
@@ -159,8 +185,13 @@ func (s *Server) handleSupprimerWebhook(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, errInvalidID.Error())
 		return
 	}
-	if err := s.store.SupprimerWebhook(r.Context(), id, currentUser(r.Context()).ID); err != nil {
+	trouve, err := s.store.SupprimerWebhook(r.Context(), id, currentUser(r.Context()).ID)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, cleanMessage(err))
+		return
+	}
+	if !trouve {
+		writeError(w, http.StatusNotFound, "webhook introuvable")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -172,7 +203,17 @@ func (s *Server) handleLivraisons(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errInvalidID.Error())
 		return
 	}
-	livraisons, err := s.store.Livraisons(r.Context(), id)
+	utilisateur := currentUser(r.Context()).ID
+	possede, err := s.store.PossedeWebhook(r.Context(), id, utilisateur)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, cleanMessage(err))
+		return
+	}
+	if !possede {
+		writeError(w, http.StatusNotFound, "webhook introuvable")
+		return
+	}
+	livraisons, err := s.store.Livraisons(r.Context(), id, utilisateur, 50)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, cleanMessage(err))
 		return

@@ -3,9 +3,11 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"hydra/internal/api"
 	"hydra/internal/auth"
@@ -155,5 +157,52 @@ func TestWebhookDesactivation(t *testing.T) {
 	}
 	if dues, err := st.LivraisonsDues(ctx, 10); err != nil || len(dues) != 1 {
 		t.Fatalf("livraison non reprise: %v %v", dues, err)
+	}
+}
+
+func TestMetriquesScan(t *testing.T) {
+	base, st, userID := webhookEnv(t)
+	ctx := context.Background()
+	cle, err := st.CreerCle(ctx, userID, "t", []string{"read"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	liste, err := st.CreateList(ctx, userID, "m", "L7", []string{"a.example"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chemin, err := st.CreatePath(ctx, userID, "/", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	debut := time.Now().UTC().Add(-2 * time.Second)
+	fin := debut.Add(time.Second)
+	_, err = st.DB().ExecContext(ctx, "INSERT INTO cracks(id,user_id,list_id,path_id,status,started_at,finished_at,stats_json,authorization_confirmed) VALUES(900,?,?,?,?,?,?,?,1)", userID, liste.ID, chemin.ID, "completed", debut.Format(time.RFC3339), fin.Format(time.RFC3339), `{"requests":20,"hits":5,"errors":2}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reponse := appelWebhook(t, base, cle, http.MethodGet, "/api/v1/scans/900/metrics", "")
+	if reponse.StatusCode != http.StatusOK {
+		t.Fatalf("metriques: %d", reponse.StatusCode)
+	}
+	var corps struct {
+		Counters map[string]int     `json:"counters"`
+		Rates    map[string]float64 `json:"rates"`
+		Duree    float64            `json:"duration_seconds"`
+	}
+	if err := json.NewDecoder(reponse.Body).Decode(&corps); err != nil {
+		t.Fatal(err)
+	}
+	if corps.Counters["requests"] != 20 || corps.Counters["hits"] != 5 {
+		t.Fatalf("compteurs: %+v", corps.Counters)
+	}
+	if corps.Duree < 0.9 || corps.Duree > 1.1 {
+		t.Fatalf("duree: %v", corps.Duree)
+	}
+	if corps.Rates["hits_per_1000_requests"] != 250 || corps.Rates["errors_per_1000_requests"] != 100 {
+		t.Fatalf("taux: %+v", corps.Rates)
+	}
+	if reponse := appelWebhook(t, base, cle, http.MethodGet, "/api/v1/scans/999999/metrics", ""); reponse.StatusCode != http.StatusNotFound {
+		t.Fatalf("inconnu: %d", reponse.StatusCode)
 	}
 }

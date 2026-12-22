@@ -354,3 +354,22 @@ func (s *Store) LibereDeploy(ctx context.Context, token string) error {
 	_, err := s.db.ExecContext(ctx, "UPDATE hits SET deploying_at=NULL, deploying_token='' WHERE deploying_token=?", token)
 	return err
 }
+
+// HitsParStatut compte les preuves d un scan par statut.
+func (s *Store) HitsParStatut(ctx context.Context, crackID, userID int64) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT status, COUNT(1) FROM hits WHERE crack_id=? AND (?=0 OR user_id=?) GROUP BY status", crackID, userID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	compte := make(map[string]int)
+	for rows.Next() {
+		var statut string
+		var n int
+		if err := rows.Scan(&statut, &n); err != nil {
+			return nil, err
+		}
+		compte[statut] = n
+	}
+	return compte, rows.Err()
+}

@@ -65,7 +65,7 @@ func (s *Store) RevoquerCle(ctx context.Context, id, userID int64) error {
 
 // Cles liste les cles d'un utilisateur.
 func (s *Store) Cles(ctx context.Context, userID int64) ([]Cle, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id,user_id,name,scopes,created_at FROM api_keys WHERE user_id=? ORDER BY id DESC", userID)
+	rows, err := s.db.QueryContext(ctx, "SELECT id,user_id,name,scopes,created_at FROM api_keys WHERE user_id=? AND revoked_at IS NULL ORDER BY id DESC", userID)
 	if err != nil {
 		return nil, err
 	}

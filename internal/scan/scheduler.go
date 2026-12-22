@@ -19,6 +19,8 @@ type Scheduler struct {
 	wg      sync.WaitGroup
 	mu      sync.Mutex
 	queued  map[int64]struct{}
+	arrets  []chan struct{}
+	ctx     context.Context
 }
 
 func NewScheduler(st *store.Store, workers, timeoutSeconds, hostLimit int) *Scheduler {
@@ -36,9 +38,12 @@ func (s *Scheduler) Scanner() *Scanner { return s.scanner }
 func (s *Scheduler) Start(parent context.Context) {
 	ctx, cancel := context.WithCancel(parent)
 	s.cancel = cancel
-	for i := 0; i < s.workers; i++ {
-		s.wg.Add(1)
-		go s.worker(ctx)
+	s.mu.Lock()
+	s.ctx = ctx
+	s.mu.Unlock()
+	nombre := s.workers
+	for i := 0; i < nombre; i++ {
+		s.lancer(ctx)
 	}
 	queued, err := s.store.QueuedCracks(ctx)
 	if err != nil {
@@ -70,11 +75,13 @@ func (s *Scheduler) Submit(id int64) error {
 	}
 }
 
-func (s *Scheduler) worker(ctx context.Context) {
+func (s *Scheduler) worker(ctx context.Context, arret chan struct{}) {
 	defer s.wg.Done()
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-arret:
 			return
 		case id := <-s.queue:
 			s.mu.Lock()
@@ -96,3 +103,55 @@ func (s *Scheduler) Stop() {
 }
 
 func (s *Scheduler) Depth() int { return len(s.queue) }
+
+// lancer demarre un worker supplementaire.
+func (s *Scheduler) lancer(ctx context.Context) {
+	arret := make(chan struct{})
+	s.mu.Lock()
+	s.arrets = append(s.arrets, arret)
+	s.workers = len(s.arrets)
+	s.mu.Unlock()
+	s.wg.Add(1)
+	go s.worker(ctx, arret)
+}
+
+// Workers renvoie le nombre de workers actifs.
+func (s *Scheduler) Workers() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.workers
+}
+
+// Regler ajuste a chaud le parallelisme et la limite par hote.
+func (s *Scheduler) Regler(workers, limiteHote int) {
+	if limiteHote > 0 {
+		s.scanner.limiter.SetLimit(limiteHote)
+	}
+	if workers < 1 {
+		return
+	}
+	s.mu.Lock()
+	ctx := s.ctx
+	actuel := s.workers
+	s.mu.Unlock()
+	if ctx == nil || workers == actuel {
+		return
+	}
+	if workers > actuel {
+		for i := 0; i < workers-actuel; i++ {
+			s.lancer(ctx)
+		}
+		return
+	}
+	s.mu.Lock()
+	aFermer := s.arrets[len(s.arrets)-(actuel-workers):]
+	s.arrets = s.arrets[:len(s.arrets)-(actuel-workers)]
+	s.workers = len(s.arrets)
+	s.mu.Unlock()
+	for _, arret := range aFermer {
+		close(arret)
+	}
+}
+
+// LimiteHote renvoie la limite de requetes simultanees par hote.
+func (s *Scheduler) LimiteHote() int { return s.scanner.limiter.Limit() }

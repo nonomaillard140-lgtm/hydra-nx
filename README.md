@@ -231,7 +231,7 @@ cleanup        sessions expirées et envois de plus de 90 jours
 
 Toutes les mutations authentifiées exigent `X-Requested-With: XMLHttpRequest`. Le cookie `nx_session` contient un jeton aléatoire signé ; seul son hash SHA-256 est stocké. Les routes privées commencent par `/api/auth`, `/api/lists`, `/api/paths`, `/api/scans`, `/api/hits`, `/api/notifications`, `/api/send` et `/api/license`. Les routes `/api/admin` exigent le rôle admin.
 
-Les webhooks signés sont documentés dans [docs/webhooks.md](docs/webhooks.md) (événements, format d envoi, vérification de signature, reprises) et les métriques par job dans [docs/metriques.md](docs/metriques.md).
+Les webhooks signés sont documentés dans [docs/webhooks.md](docs/webhooks.md) (événements, format d envoi, vérification de signature, reprises) et les métriques par job dans [docs/metriques.md](docs/metriques.md). Les réglages de débit sont décrits dans [docs/reglages.md](docs/reglages.md).
 
 L’impersonation admin est une agrégation en lecture seule et produit un événement d’audit. L’export de base complet se fait par `nx backup`, ce qui évite d’exposer une archive sensible via le navigateur.
 

@@ -1,0 +1,14 @@
+# Reglages de debit
+
+`GET /api/v1/settings` et `PATCH /api/v1/settings` — scope `admin`.
+
+| Champ | Bornes | Effet |
+| --- | --- | --- |
+| concurrency | 1 a 64 | jobs lances en parallele, applique a chaud |
+| host_limit | 1 a 32 | requetes simultanees par hote, applique a chaud |
+| target_workers | 1 a 64 | hotes traites en parallele dans un job, lu a chaque job |
+| timeout_seconds | 2 a 60 | delai par requete, **redemarrage requis** |
+
+Un `PATCH` hors bornes renvoie 400 et n applique rien. La reponse porte `restart_required` a vrai quand le seul champ modifie est `timeout_seconds`.
+
+Mesures sur ce lab, liste d un seul hote, 20 requetes : `host_limit 2` donne 3,15 req/s, `host_limit 8` donne 4,95 req/s, `host_limit 16` retombe a 4,6 req/s. Au-dela de 8 sur un hote unique, le gain disparait : le plafond devient la latence et le deroule sequentiel du scan, pas la limite.

@@ -23,7 +23,7 @@ func NewHostLimiter(limit int) *HostLimiter {
 func (l *HostLimiter) Acquire(ctx context.Context, host string) (func(), error) {
 	l.mu.Lock()
 	holder, ok := l.holders[host]
-	if !ok {
+	if !ok || cap(holder) != l.limit {
 		holder = make(chan struct{}, l.limit)
 		l.holders[host] = holder
 	}
@@ -42,4 +42,21 @@ func (l *HostLimiter) Acquire(ctx context.Context, host string) (func(), error) 
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+// SetLimit change la limite appliquee a chaque hote.
+func (l *HostLimiter) SetLimit(limit int) {
+	if limit < 1 {
+		limit = 1
+	}
+	l.mu.Lock()
+	l.limit = limit
+	l.mu.Unlock()
+}
+
+// Limit renvoie la limite courante.
+func (l *HostLimiter) Limit() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.limit
 }

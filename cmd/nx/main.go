@@ -133,7 +133,7 @@ func newScheduler(ctx context.Context, st *store.Store) *scan.Scheduler {
 	if st.StringSetting(ctx, "proxy_list", "") != "" && intSetting(ctx, st, "target_workers", 4) < 8 {
 		_ = st.SetSetting(ctx, "target_workers", "8")
 	}
-	scheduler := scan.NewScheduler(st, intSetting(ctx, st, "concurrency", 4), intSetting(ctx, st, "timeout_seconds", 12), intSetting(ctx, st, "host_limit", 2))
+	scheduler := scan.NewScheduler(st, intSetting(ctx, st, "concurrency", 4), intSetting(ctx, st, "timeout_seconds", 12), intSetting(ctx, st, "host_limit", 8))
 	dispatcher := notify.NewDispatcher(st)
 	scheduler.Scanner().OnHit = func(hit store.Hit) {
 		message := fmt.Sprintf("HYDRA — nouvelle exposition rédigée\nHôte: %s\nType: %s\nService: %s\nStatut: %s\nPreuve: %s", hit.Host, hit.Vuln, hit.Service, hit.Status, hit.SecretRedacted)

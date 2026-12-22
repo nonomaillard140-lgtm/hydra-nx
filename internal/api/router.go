@@ -44,6 +44,8 @@ func (s *Server) Router() http.Handler {
 		v1.With(s.requireKey("admin")).Delete("/webhooks/{id}", s.handleSupprimerWebhook)
 		v1.With(s.requireKey("admin")).Patch("/webhooks/{id}", s.handleModifierWebhook)
 		v1.With(s.requireKey("read")).Get("/scans/{id}/metrics", s.handleMetriquesScan)
+		v1.With(s.requireKey("admin")).Get("/settings", s.handleV1Reglages)
+		v1.With(s.requireKey("admin")).Patch("/settings", s.handleV1Regler)
 		v1.With(s.requireKey("admin")).Get("/webhooks/{id}/deliveries", s.handleLivraisons)
 	})
 	router.Group(func(private chi.Router) {

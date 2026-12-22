@@ -220,3 +220,32 @@ func (s *Server) handleLivraisons(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": livraisons})
 }
+
+// handleModifierWebhook active ou desactive un webhook.
+func (s *Server) handleModifierWebhook(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, errInvalidID.Error())
+		return
+	}
+	var request struct {
+		Actif *bool `json:"active"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if request.Actif == nil {
+		writeError(w, http.StatusBadRequest, "champ active requis")
+		return
+	}
+	trouve, err := s.store.BasculerWebhook(r.Context(), id, currentUser(r.Context()).ID, *request.Actif)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, cleanMessage(err))
+		return
+	}
+	if !trouve {
+		writeError(w, http.StatusNotFound, "webhook introuvable")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

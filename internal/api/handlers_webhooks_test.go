@@ -120,3 +120,40 @@ func TestWebhookPlafondEtCloisonnement(t *testing.T) {
 		t.Fatalf("cloisonnement: %d", reponse.StatusCode)
 	}
 }
+
+func TestWebhookDesactivation(t *testing.T) {
+	base, st, userID := webhookEnv(t)
+	ctx := context.Background()
+	cle, err := st.CreerCle(ctx, userID, "t", []string{"read", "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reponse := appelWebhook(t, base, cle, http.MethodPost, "/api/v1/webhooks", `{"url":"http://127.0.0.1:1/h","events":["hit.created"]}`); reponse.StatusCode != http.StatusCreated {
+		t.Fatalf("creation: %d", reponse.StatusCode)
+	}
+	if err := st.EmpilerLivraison(ctx, userID, "hit.created", []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if reponse := appelWebhook(t, base, cle, http.MethodPatch, "/api/v1/webhooks/1", `{"active":false}`); reponse.StatusCode != http.StatusNoContent {
+		t.Fatalf("desactivation: %d", reponse.StatusCode)
+	}
+	if dues, err := st.LivraisonsDues(ctx, 10); err != nil || len(dues) != 0 {
+		t.Fatalf("livraison encore due: %v %v", dues, err)
+	}
+	liste, err := st.Webhooks(ctx, userID)
+	if err != nil || len(liste) != 1 || liste[0].Active {
+		t.Fatalf("etat non bascule: %+v %v", liste, err)
+	}
+	if reponse := appelWebhook(t, base, cle, http.MethodPatch, "/api/v1/webhooks/1", `{}`); reponse.StatusCode != http.StatusBadRequest {
+		t.Fatalf("champ absent: %d", reponse.StatusCode)
+	}
+	if reponse := appelWebhook(t, base, cle, http.MethodPatch, "/api/v1/webhooks/999", `{"active":true}`); reponse.StatusCode != http.StatusNotFound {
+		t.Fatalf("inconnu: %d", reponse.StatusCode)
+	}
+	if reponse := appelWebhook(t, base, cle, http.MethodPatch, "/api/v1/webhooks/1", `{"active":true}`); reponse.StatusCode != http.StatusNoContent {
+		t.Fatalf("reactivation: %d", reponse.StatusCode)
+	}
+	if dues, err := st.LivraisonsDues(ctx, 10); err != nil || len(dues) != 1 {
+		t.Fatalf("livraison non reprise: %v %v", dues, err)
+	}
+}

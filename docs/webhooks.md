@@ -16,6 +16,7 @@ Toutes exigent une cle API portant `read` et `admin`.
 | GET | /api/v1/webhooks | 200, items avec id, url, events, secret, active |
 | POST | /api/v1/webhooks | 201, secret |
 | DELETE | /api/v1/webhooks/{id} | 204, purge les livraisons |
+| PATCH | /api/v1/webhooks/{id} | 204, bascule le champ active |
 | GET | /api/v1/webhooks/{id}/deliveries | 200, 50 dernieres livraisons |
 
 ## Creation
@@ -28,6 +29,7 @@ curl -X POST -H "Authorization: Bearer ts_live_..." -H "Content-Type: applicatio
 
 - `url` : schema http ou https obligatoire, hote obligatoire, sinon 400
 - `events` : liste blanche, doublons retires ; absent ou vide = tous les evenements, valeur inconnue = 400
+- PATCH prend {"active":true} ou {"active":false} ; sans le champ, 400. Un webhook desactive ne recoit plus rien, y compris les livraisons deja en file, et les reprend a la reactivation.
 - plafond de 10 webhooks par compte, au-dela 409
 - `DELETE` sur un identifiant inconnu = 404 ; le journal est aussi 404 si le webhook appartient a un autre compte
 - le secret est renvoye a la creation et reste lisible dans la liste ; il est en hexadecimal sur 32 caracteres

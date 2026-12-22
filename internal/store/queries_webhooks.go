@@ -176,7 +176,7 @@ func contientEvenement(liste, valeur string) bool {
 func (s *Store) LivraisonsDues(ctx context.Context, limite int) ([]Livraison, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT d.id,d.webhook_id,d.event,d.charge,d.attempts,w.url,w.secret
 FROM deliveries d JOIN webhooks w ON w.id=d.webhook_id
-WHERE d.status=? AND d.next_at<=? ORDER BY d.id LIMIT ?`, "pending", time.Now().UTC().Format(time.RFC3339), limite)
+WHERE d.status=? AND d.next_at<=? AND w.active=1 ORDER BY d.id LIMIT ?`, "pending", time.Now().UTC().Format(time.RFC3339), limite)
 	if err != nil {
 		return nil, err
 	}
@@ -226,4 +226,14 @@ func (s *Store) PurgerLivraisons(ctx context.Context, avant time.Time) (int64, e
 		return 0, err
 	}
 	return resultat.RowsAffected()
+}
+
+// BasculerWebhook active ou desactive un webhook.
+func (s *Store) BasculerWebhook(ctx context.Context, id, userID int64, actif bool) (bool, error) {
+	resultat, err := s.db.ExecContext(ctx, "UPDATE webhooks SET active=? WHERE id=? AND user_id=?", actif, id, userID)
+	if err != nil {
+		return false, err
+	}
+	modifies, err := resultat.RowsAffected()
+	return modifies == 1, err
 }

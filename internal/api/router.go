@@ -42,6 +42,7 @@ func (s *Server) Router() http.Handler {
 		v1.With(s.requireKey("admin")).Get("/webhooks", s.handleWebhooks)
 		v1.With(s.requireKey("admin")).Post("/webhooks", s.handleCreerWebhook)
 		v1.With(s.requireKey("admin")).Delete("/webhooks/{id}", s.handleSupprimerWebhook)
+		v1.With(s.requireKey("admin")).Patch("/webhooks/{id}", s.handleModifierWebhook)
 		v1.With(s.requireKey("admin")).Get("/webhooks/{id}/deliveries", s.handleLivraisons)
 	})
 	router.Group(func(private chi.Router) {

@@ -23,3 +23,5 @@ Six hotes, 95 requetes, `host_limit 8`, `concurrency 16` :
 | 6 | 37,84 s | 2,51 req/s |
 
 Gain de 2,1x, sans erreur supplementaire ni preuve perdue. Pas de gain au-dela du nombre d hotes : le pool plafonne a un worker par hote. Quand tous les hotes pointent vers la meme machine, la limite par hote s additionne et le serveur devient le facteur limitant.
+
+Les mêmes réglages sont accessibles dans Administration → Réglages globaux, avec les bornes mesurées affichées. Enregistrer depuis l écran applique aussi à chaud.

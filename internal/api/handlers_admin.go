@@ -164,7 +164,22 @@ func (s *Server) handleAdminUpdateSettings(w http.ResponseWriter, r *http.Reques
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	allowed := map[string]bool{"variants_extended": true, "concurrency": true, "timeout_seconds": true, "host_limit": true, "maintenance": true, "public_hits": true, "grace_hours": true, "js_ext": true, "waf_bypass": true, "uafr": true, "ajs": true, "ggb": true, "crawl": true, "requests_max": true, "survie_minutes": true, "proxy_list": true}
+	allowed := map[string]bool{"variants_extended": true, "concurrency": true, "timeout_seconds": true, "host_limit": true, "maintenance": true, "public_hits": true, "grace_hours": true, "js_ext": true, "waf_bypass": true, "uafr": true, "ajs": true, "ggb": true, "crawl": true, "requests_max": true, "survie_minutes": true, "proxy_list": true, "target_workers": true, "subdomains": true, "tls_fingerprint": true, "nvca": true}
+	verifier := func(cle string, min, max int) bool {
+		valeur, present := request[cle]
+		if !present {
+			return true
+		}
+		nombre, err := strconv.Atoi(valeur)
+		if err != nil || nombre < min || nombre > max {
+			writeError(w, http.StatusBadRequest, cle+" hors bornes")
+			return false
+		}
+		return true
+	}
+	if !verifier("concurrency", 1, 64) || !verifier("host_limit", 1, 32) || !verifier("target_workers", 1, 64) || !verifier("timeout_seconds", 2, 60) {
+		return
+	}
 	for key, value := range request {
 		if !allowed[key] {
 			writeError(w, http.StatusBadRequest, "réglage non modifiable: "+key)
@@ -176,7 +191,19 @@ func (s *Server) handleAdminUpdateSettings(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	_ = s.store.Audit(r.Context(), currentUser(r.Context()).ID, "admin.settings", "global", store.MarshalJSON(request))
-	writeJSON(w, http.StatusOK, map[string]string{"status": "réglages enregistrés; redémarrage requis pour la concurrence"})
+	workers, limite := 0, 0
+	if valeur, present := request["concurrency"]; present {
+		workers, _ = strconv.Atoi(valeur)
+	}
+	if valeur, present := request["host_limit"]; present {
+		limite, _ = strconv.Atoi(valeur)
+	}
+	s.scheduler.Regler(workers, limite)
+	message := "réglages enregistrés et appliqués"
+	if _, present := request["timeout_seconds"]; present {
+		message = "réglages enregistrés; redémarrage requis pour le délai par requête"
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": message})
 }
 
 func (s *Server) handleAdminClearQueue(w http.ResponseWriter, r *http.Request) {

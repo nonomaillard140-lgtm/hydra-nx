@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 
 	"hydra/internal/nuage"
 	"hydra/internal/pma"
@@ -18,38 +19,51 @@ import (
 
 // decouvrirVecteurs sonde les moyens de depot sans identifiant.
 func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host string, base *url.URL, stats *Stats, budget *budgetRequetes) {
-	if !budget.prendre() {
-		stats.Noter("budget", "epuise")
-		return
+	var attente sync.WaitGroup
+	if budget.prendre() {
+		attente.Add(1)
+		go func() {
+			defer attente.Done()
+			if libre, raison := s.putDisponible(ctx, base); libre {
+				s.enregistrerVecteur(ctx, crack, host, "put", "/", "PUT accepte sur la racine")
+				stats.Noter("put", raison)
+			} else {
+				stats.Noter("put", raison)
+			}
+		}()
 	}
-	if libre, raison := s.putDisponible(ctx, base); libre {
-		s.enregistrerVecteur(ctx, crack, host, "put", "/", "PUT accepte sur la racine")
-		stats.Noter("put", raison)
-	} else {
-		stats.Noter("put", raison)
+	if budget.prendre() {
+		attente.Add(1)
+		go func() {
+			defer attente.Done()
+			if chemin, raison := s.davDisponible(ctx, base); chemin != "" {
+				s.enregistrerVecteur(ctx, crack, host, "dav", chemin, "WebDAV ouvert sur "+chemin)
+				stats.Noter("dav", raison)
+			} else {
+				stats.Noter("dav", raison)
+			}
+		}()
+	}
+	if budget.prendre() {
+		attente.Add(1)
+		go func() { defer attente.Done(); stats.Noter("adminer", s.decouvrirAdminer(ctx, crack, host, base)) }()
+	}
+	if budget.prendre() {
+		attente.Add(1)
+		go func() { defer attente.Done(); stats.Noter("pma", s.decouvrirPma(ctx, crack, host, base)) }()
+	}
+	if budget.prendre() {
+		attente.Add(1)
+		go func() { defer attente.Done(); stats.Noter("nuage", s.decouvrirNuage(ctx, crack, host, base)) }()
+	}
+	attente.Wait()
+	if budget.epuise() {
+		stats.Noter("budget", "epuise")
 	}
 	if budget.prendre() {
 		stats.Noter("gestionnaires", s.decouvrirEndpoints(ctx, crack, host, base, budget))
 	}
-	if !budget.prendre() {
-		stats.Noter("budget", "epuise")
-		return
-	}
-	if chemin, raison := s.davDisponible(ctx, base); chemin != "" {
-		s.enregistrerVecteur(ctx, crack, host, "dav", chemin, "WebDAV ouvert sur "+chemin)
-		stats.Noter("dav", raison)
-	} else {
-		stats.Noter("dav", raison)
-	}
-	if budget.prendre() {
-		stats.Noter("adminer", s.decouvrirAdminer(ctx, crack, host, base))
-	}
-	if budget.prendre() {
-		stats.Noter("pma", s.decouvrirPma(ctx, crack, host, base))
-	}
-	if budget.prendre() {
-		stats.Noter("nuage", s.decouvrirNuage(ctx, crack, host, base))
-	}
+
 	if s.store.StringSetting(ctx, "crawl", "true") == "true" {
 		stats.Noter("exploration", s.decouvrirFormulaires(ctx, crack, host, base, budget))
 	}
@@ -258,6 +272,7 @@ func (s *Scanner) decouvrirEndpoints(ctx context.Context, crack store.Crack, hos
 
 // budgetRequetes borne le nombre de requetes de decouverte par cible.
 type budgetRequetes struct {
+	mu    sync.Mutex
 	max   int
 	faits int
 }
@@ -267,6 +282,8 @@ func (b *budgetRequetes) prendre() bool {
 	if b == nil || b.max <= 0 {
 		return true
 	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if b.faits >= b.max {
 		return false
 	}
@@ -352,4 +369,14 @@ func (s *Scanner) decouvrirNuage(ctx context.Context, crack store.Crack, host st
 		return "instance sans partage ouvert"
 	}
 	return "absent"
+}
+
+// epuise indique que le budget est consomme.
+func (b *budgetRequetes) epuise() bool {
+	if b == nil || b.max <= 0 {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.faits >= b.max
 }

@@ -1,0 +1,13 @@
+# Performance du scan
+
+Mesures sur ce lab, liste mono-hote, 20 requetes, `host_limit 8`, `concurrency 16`. Les phases sont chronometrees dans `stats_json.phases_ms` et lues via `GET /api/v1/scans/{id}/metrics`.
+
+| Etat | duree totale | decouverte | nvca | variantes | preuves |
+| --- | --- | --- | --- | --- | --- |
+| sequentiel | 4,04 a 4,56 s | ~2 233 ms | ~723 ms | ~73 ms | 5 |
+| variantes parallelisees | 2,85 s | ~1 300 ms | ~1 200 ms | ~40 ms | 5 |
+| sondes de vecteurs et nvca parallelisees | 2,09 a 2,35 s | ~1 550 ms | ~130 ms | ~50 ms | 5 |
+
+Regle appliquee : recuperer les requetes en parallele, decider ensuite dans l ordre d origine. L ordre de decision est preserve, donc les heuristiques qui dependent de l ordre voient la meme sequence qu avant, et le nombre de preuves ne bouge pas.
+
+La phase `decouverte` reste la plus lourde : ce sont des sondes deja paralleles entre elles, et la plus lente (pma, plusieurs etapes de connexion) fixe la duree.

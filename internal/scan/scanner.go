@@ -69,6 +69,7 @@ type Stats struct {
 	Endpoints int               `json:"endpoints"`
 	Errors    int               `json:"errors"`
 	Vecteurs  map[string]string `json:"vecteurs,omitempty"`
+	Phases    map[string]int64  `json:"phases_ms,omitempty"`
 }
 
 func (s *Stats) IncRequests()  { s.mu.Lock(); s.Requests++; s.mu.Unlock() }
@@ -266,32 +267,61 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 			return
 		}
 	}
+	finBaseline := stats.Phase("baseline")
 	base, baseline, err := s.baseline(ctx, target)
+	finBaseline()
 	if err != nil {
 		stats.IncErrors()
 		return
 	}
+	finJS := stats.Phase("js")
 	s.jsIntel(ctx, crack, base, target, stats)
+	finJS()
+	finDecouverte := stats.Phase("decouverte")
 	s.decouvrirVecteurs(ctx, crack, target, base, stats, &budgetRequetes{max: s.entier(ctx, "requests_max", 400)})
+	finDecouverte()
 	variants := fuzz.VariantPaths(pathConfig.Raw)
 	if s.store.StringSetting(ctx, "variants_extended", "false") == "true" {
 		variants = fuzz.VariantsExtended(pathConfig.Raw)
 	}
 	variants = mergeVariants(variants, pathConfig.Variants)
-	responses := make([]fuzz.Response, 0, len(variants))
-	for _, variant := range variants {
+	finVar := stats.Phase("variantes")
+	type resultat struct {
+		variant  string
+		url      string
+		response fuzz.Response
+		ok       bool
+	}
+	resultats := make([]resultat, len(variants))
+	var attente sync.WaitGroup
+	for i, variant := range variants {
 		requestURL, err := joinTargetPath(base, variant)
 		if err != nil {
 			stats.IncErrors()
 			continue
 		}
-		response, err := s.get(ctx, requestURL)
-		stats.IncRequests()
-		if err != nil {
-			stats.IncErrors()
+		attente.Add(1)
+		go func(i int, variant, requestURL string) {
+			defer attente.Done()
+			response, err := s.get(ctx, requestURL)
+			stats.IncRequests()
+			if err != nil {
+				stats.IncErrors()
+				return
+			}
+			resultats[i] = resultat{variant: variant, url: requestURL, response: response, ok: true}
+		}(i, variant, requestURL)
+	}
+	attente.Wait()
+	finVar()
+	responses := make([]fuzz.Response, 0, len(variants))
+	for _, resultat := range resultats {
+		if !resultat.ok {
 			continue
 		}
+		variant, requestURL, response := resultat.variant, resultat.url, resultat.response
 		responses = append(responses, response)
+
 		decision := fuzz.Compare(baseline, response)
 		if !decision.Divergent {
 			continue
@@ -317,7 +347,9 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 		stats.IncHits(created)
 	}
 	if s.store.StringSetting(ctx, "nvca", "false") == "true" {
+		finNVCA := stats.Phase("nvca")
 		s.probeNVCA(ctx, crack, base, target, stats)
+		finNVCA()
 	}
 }
 
@@ -746,24 +778,39 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 
 // probeNVCA cherche les fichiers de configuration de framework exposés en clair.
 func (s *Scanner) probeNVCA(ctx context.Context, crack store.Crack, base *url.URL, target string, stats *Stats) {
-	for _, chemin := range nvca.Candidats {
-		if ctx.Err() != nil {
-			return
-		}
+	type resultatNVCA struct {
+		chemin   string
+		response fuzz.Response
+		ok       bool
+	}
+	resultats := make([]resultatNVCA, len(nvca.Candidats))
+	var attente sync.WaitGroup
+	for i, chemin := range nvca.Candidats {
 		requestURL, err := joinTargetPath(base, chemin)
 		if err != nil {
 			continue
 		}
-		response, err := s.get(ctx, requestURL)
-		stats.IncRequests()
-		if err != nil || response.Status != 200 {
+		attente.Add(1)
+		go func(i int, chemin, requestURL string) {
+			defer attente.Done()
+			response, err := s.get(ctx, requestURL)
+			stats.IncRequests()
+			if err != nil || response.Status != 200 {
+				return
+			}
+			resultats[i] = resultatNVCA{chemin: chemin, response: response, ok: true}
+		}(i, chemin, requestURL)
+	}
+	attente.Wait()
+	for _, resultat := range resultats {
+		if !resultat.ok {
 			continue
 		}
-		indice, ok := nvca.Parse(chemin, response.Body)
+		indice, ok := nvca.Parse(resultat.chemin, resultat.response.Body)
 		if !ok {
 			continue
 		}
-		if created, err := s.recordNVCA(ctx, crack, target, chemin, response, indice); err == nil {
+		if created, err := s.recordNVCA(ctx, crack, target, resultat.chemin, resultat.response, indice); err == nil {
 			stats.IncHits(created)
 		}
 	}
@@ -1291,4 +1338,17 @@ func mailjetPair(findings []extract.Finding) (string, string, bool) {
 		return "", "", false
 	}
 	return key, secret, true
+}
+
+// Phase chronometre une etape et cumule sa duree en millisecondes.
+func (s *Stats) Phase(nom string) func() {
+	debut := time.Now()
+	return func() {
+		s.mu.Lock()
+		if s.Phases == nil {
+			s.Phases = make(map[string]int64)
+		}
+		s.Phases[nom] += time.Since(debut).Milliseconds()
+		s.mu.Unlock()
+	}
 }

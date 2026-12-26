@@ -33,15 +33,16 @@ func (s *Server) handleMetriquesScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var compteurs struct {
-		Targets   int            `json:"targets"`
-		Repos     int            `json:"repos"`
-		Files     int            `json:"files"`
-		Requests  int            `json:"requests"`
-		Divergent int            `json:"divergent"`
-		Hits      int            `json:"hits"`
-		Endpoints int            `json:"endpoints"`
-		Errors    int            `json:"errors"`
-		Vecteurs  map[string]any `json:"vecteurs"`
+		Targets   int              `json:"targets"`
+		Repos     int              `json:"repos"`
+		Files     int              `json:"files"`
+		Requests  int              `json:"requests"`
+		Divergent int              `json:"divergent"`
+		Hits      int              `json:"hits"`
+		Endpoints int              `json:"endpoints"`
+		Errors    int              `json:"errors"`
+		Vecteurs  map[string]any   `json:"vecteurs"`
+		Phases    map[string]int64 `json:"phases_ms"`
 	}
 	if scan.StatsJSON != "" {
 		_ = json.Unmarshal([]byte(scan.StatsJSON), &compteurs)

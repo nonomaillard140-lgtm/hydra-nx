@@ -129,15 +129,26 @@ var locMotif = regexp.MustCompile(`(?is)<loc>\s*([^<\s]+)\s*</loc>`)
 
 // decouvrirAdminer cherche un client SQL web ouvert, sans mot de passe.
 func (s *Scanner) decouvrirAdminer(ctx context.Context, crack store.Crack, host string, base *url.URL) string {
-	for _, chemin := range pma.Chemins {
-		adresse := base.Scheme + "://" + base.Host + chemin
-		reponse, err := s.envoyerLimite(ctx, http.MethodGet, adresse, nil, nil, 512*1024)
-		if err != nil || reponse.Status != 200 {
+	ouvert := make([]bool, len(pma.Chemins))
+	var attente sync.WaitGroup
+	for i, chemin := range pma.Chemins {
+		attente.Add(1)
+		go func(i int, chemin string) {
+			defer attente.Done()
+			adresse := base.Scheme + "://" + base.Host + chemin
+			reponse, err := s.envoyerLimite(ctx, http.MethodGet, adresse, nil, nil, 512*1024)
+			if err != nil || reponse.Status != 200 {
+				return
+			}
+			ouvert[i] = pma.Ouvert(reponse.Body)
+		}(i, chemin)
+	}
+	attente.Wait()
+	for i, ok := range ouvert {
+		if !ok {
 			continue
 		}
-		if !pma.Ouvert(reponse.Body) {
-			continue
-		}
+		chemin := pma.Chemins[i]
 		s.enregistrerVecteur(ctx, crack, host, "adminer", chemin, "client SQL ouvert sur "+chemin)
 		return "ouvert sur " + chemin
 	}

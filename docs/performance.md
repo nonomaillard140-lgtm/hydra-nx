@@ -17,3 +17,4 @@ Sondes mesurees separement apres parallelisation (ms) : adminer 354-564, nuage 3
 | phases concurrentes | 1,02 a 1,33 s | ~870 ms | ~125 ms | ~100 ms | 5 |
 
 Derniere etape : `js`, `decouverte`, `variantes` et `nvca` partent ensemble apres la requete de reference. Le total ne vaut plus la somme des phases mais la plus lente d entre elles, soit environ 0,9 s de plancher.
+| adminer parallelise | 1,00 a 1,33 s | ~150 ms (sonde) | ~125 ms | ~100 ms | 5 |

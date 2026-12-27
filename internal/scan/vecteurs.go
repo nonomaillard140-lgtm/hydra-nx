@@ -383,15 +383,33 @@ var prefixesNuage = []string{"", "/nuage/", "/nextcloud/", "/cloud/", "/owncloud
 
 // decouvrirNuage cherche une instance Nextcloud et un partage public ouvert.
 func (s *Scanner) decouvrirNuage(ctx context.Context, crack store.Crack, host string, base *url.URL) string {
-	for _, prefixe := range prefixesNuage {
+	prefixes := make([]string, len(prefixesNuage))
+	for i, prefixe := range prefixesNuage {
 		if prefixe == "" {
 			prefixe = "/"
 		}
-		adresse := base.Scheme + "://" + base.Host + prefixe + "status.php"
-		reponse, err := s.envoyerLimite(ctx, http.MethodGet, adresse, nil, nil, 64*1024)
-		if err != nil || reponse.Status != 200 || !nuage.EstNextcloud(reponse.Body) {
+		prefixes[i] = prefixe
+	}
+	trouve := make([]bool, len(prefixes))
+	var attente sync.WaitGroup
+	for i, prefixe := range prefixes {
+		attente.Add(1)
+		go func(i int, prefixe string) {
+			defer attente.Done()
+			adresse := base.Scheme + "://" + base.Host + prefixe + "status.php"
+			reponse, err := s.envoyerLimite(ctx, http.MethodGet, adresse, nil, nil, 64*1024)
+			if err != nil || reponse.Status != 200 || !nuage.EstNextcloud(reponse.Body) {
+				return
+			}
+			trouve[i] = true
+		}(i, prefixe)
+	}
+	attente.Wait()
+	for i, ok := range trouve {
+		if !ok {
 			continue
 		}
+		prefixe := prefixes[i]
 		accueil := base.Scheme + "://" + base.Host + prefixe
 		page, err := s.envoyerLimite(ctx, http.MethodGet, accueil, nil, nil, 256*1024)
 		if err != nil || page.Status != 200 {

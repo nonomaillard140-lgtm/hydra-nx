@@ -24,6 +24,8 @@ func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host
 		attente.Add(1)
 		go func() {
 			defer attente.Done()
+			fin := stats.Phase("sonde_put")
+			defer fin()
 			if libre, raison := s.putDisponible(ctx, base); libre {
 				s.enregistrerVecteur(ctx, crack, host, "put", "/", "PUT accepte sur la racine")
 				stats.Noter("put", raison)
@@ -36,6 +38,8 @@ func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host
 		attente.Add(1)
 		go func() {
 			defer attente.Done()
+			fin := stats.Phase("sonde_dav")
+			defer fin()
 			if chemin, raison := s.davDisponible(ctx, base); chemin != "" {
 				s.enregistrerVecteur(ctx, crack, host, "dav", chemin, "WebDAV ouvert sur "+chemin)
 				stats.Noter("dav", raison)
@@ -46,26 +50,45 @@ func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host
 	}
 	if budget.prendre() {
 		attente.Add(1)
-		go func() { defer attente.Done(); stats.Noter("adminer", s.decouvrirAdminer(ctx, crack, host, base)) }()
+		go func() {
+			defer attente.Done()
+			fin := stats.Phase("sonde_adminer")
+			defer fin()
+			stats.Noter("adminer", s.decouvrirAdminer(ctx, crack, host, base))
+		}()
 	}
 	if budget.prendre() {
 		attente.Add(1)
-		go func() { defer attente.Done(); stats.Noter("pma", s.decouvrirPma(ctx, crack, host, base)) }()
+		go func() {
+			defer attente.Done()
+			fin := stats.Phase("sonde_pma")
+			defer fin()
+			stats.Noter("pma", s.decouvrirPma(ctx, crack, host, base))
+		}()
 	}
 	if budget.prendre() {
 		attente.Add(1)
-		go func() { defer attente.Done(); stats.Noter("nuage", s.decouvrirNuage(ctx, crack, host, base)) }()
+		go func() {
+			defer attente.Done()
+			fin := stats.Phase("sonde_nuage")
+			defer fin()
+			stats.Noter("nuage", s.decouvrirNuage(ctx, crack, host, base))
+		}()
 	}
 	attente.Wait()
 	if budget.epuise() {
 		stats.Noter("budget", "epuise")
 	}
 	if budget.prendre() {
+		fin := stats.Phase("sonde_gestionnaires")
 		stats.Noter("gestionnaires", s.decouvrirEndpoints(ctx, crack, host, base, budget))
+		fin()
 	}
 
 	if s.store.StringSetting(ctx, "crawl", "true") == "true" {
+		fin := stats.Phase("sonde_exploration")
 		stats.Noter("exploration", s.decouvrirFormulaires(ctx, crack, host, base, budget))
+		fin()
 	}
 }
 
@@ -249,18 +272,32 @@ func (s *Scanner) davDisponible(ctx context.Context, base *url.URL) (string, str
 // decouvrirEndpoints sonde les gestionnaires de fichiers connus.
 func (s *Scanner) decouvrirEndpoints(ctx context.Context, crack store.Crack, host string, base *url.URL, budget *budgetRequetes) string {
 	var trouves []string
-	for _, endpoint := range upload.Endpoints {
+	valides := make([]bool, len(upload.Endpoints))
+	var attente sync.WaitGroup
+	for i, endpoint := range upload.Endpoints {
 		if !budget.prendre() {
 			break
 		}
-		adresse := base.Scheme + "://" + base.Host + endpoint.Chemin + "?" + endpoint.Requete
-		reponse, err := s.envoyerLimite(ctx, http.MethodGet, adresse, nil, nil, 512*1024)
-		if err != nil || reponse.Status < 200 || reponse.Status > 299 {
+		attente.Add(1)
+		go func(i int, endpoint upload.Endpoint) {
+			defer attente.Done()
+			adresse := base.Scheme + "://" + base.Host + endpoint.Chemin + "?" + endpoint.Requete
+			reponse, err := s.envoyerLimite(ctx, http.MethodGet, adresse, nil, nil, 512*1024)
+			if err != nil || reponse.Status < 200 || reponse.Status > 299 {
+				return
+			}
+			if !upload.Reconnaitre(endpoint, reponse.Body) {
+				return
+			}
+			valides[i] = true
+		}(i, endpoint)
+	}
+	attente.Wait()
+	for i, valide := range valides {
+		if !valide {
 			continue
 		}
-		if !upload.Reconnaitre(endpoint, reponse.Body) {
-			continue
-		}
+		endpoint := upload.Endpoints[i]
 		s.enregistrerVecteur(ctx, crack, host, endpoint.Type, endpoint.Chemin, "gestionnaire "+endpoint.Type+" detecte")
 		trouves = append(trouves, endpoint.Type)
 	}

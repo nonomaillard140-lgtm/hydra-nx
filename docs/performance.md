@@ -11,3 +11,6 @@ Mesures sur ce lab, liste mono-hote, 20 requetes, `host_limit 8`, `concurrency 1
 Regle appliquee : recuperer les requetes en parallele, decider ensuite dans l ordre d origine. L ordre de decision est preserve, donc les heuristiques qui dependent de l ordre voient la meme sequence qu avant, et le nombre de preuves ne bouge pas.
 
 La phase `decouverte` reste la plus lourde : ce sont des sondes deja paralleles entre elles, et la plus lente (pma, plusieurs etapes de connexion) fixe la duree.
+| gestionnaires parallelises | 1,32 a 1,47 s | ~870 ms | ~125 ms | ~100 ms | 5 |
+
+Sondes mesurees separement apres parallelisation (ms) : adminer 354-564, nuage 368-506, dav 265-309, pma 163-285, exploration 141-269, put 73-93, gestionnaires 123-125. Le pole est desormais adminer et nuage, plus pma.

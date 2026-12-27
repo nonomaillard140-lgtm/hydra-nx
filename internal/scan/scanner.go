@@ -274,83 +274,33 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 		stats.IncErrors()
 		return
 	}
-	finJS := stats.Phase("js")
-	s.jsIntel(ctx, crack, base, target, stats)
-	finJS()
-	finDecouverte := stats.Phase("decouverte")
-	s.decouvrirVecteurs(ctx, crack, target, base, stats, &budgetRequetes{max: s.entier(ctx, "requests_max", 400)})
-	finDecouverte()
-	variants := fuzz.VariantPaths(pathConfig.Raw)
-	if s.store.StringSetting(ctx, "variants_extended", "false") == "true" {
-		variants = fuzz.VariantsExtended(pathConfig.Raw)
-	}
-	variants = mergeVariants(variants, pathConfig.Variants)
-	finVar := stats.Phase("variantes")
-	type resultat struct {
-		variant  string
-		url      string
-		response fuzz.Response
-		ok       bool
-	}
-	resultats := make([]resultat, len(variants))
-	var attente sync.WaitGroup
-	for i, variant := range variants {
-		requestURL, err := joinTargetPath(base, variant)
-		if err != nil {
-			stats.IncErrors()
-			continue
-		}
-		attente.Add(1)
-		go func(i int, variant, requestURL string) {
-			defer attente.Done()
-			response, err := s.get(ctx, requestURL)
-			stats.IncRequests()
-			if err != nil {
-				stats.IncErrors()
-				return
-			}
-			resultats[i] = resultat{variant: variant, url: requestURL, response: response, ok: true}
-		}(i, variant, requestURL)
-	}
-	attente.Wait()
-	finVar()
-	responses := make([]fuzz.Response, 0, len(variants))
-	for _, resultat := range resultats {
-		if !resultat.ok {
-			continue
-		}
-		variant, requestURL, response := resultat.variant, resultat.url, resultat.response
-		responses = append(responses, response)
-
-		decision := fuzz.Compare(baseline, response)
-		if !decision.Divergent {
-			continue
-		}
-		stats.IncDivergent()
-		if baseURL, err := url.Parse(requestURL); err == nil {
-			if len(upload.Chercher(response.Body, baseURL)) > 0 {
-				s.enregistrerVecteur(ctx, crack, target, "formulaire", variant, "formulaire d'envoi de fichier")
-			}
-		}
-		exposure, ok := extract.Detect(pathConfig.Raw, response.Body)
-		if !ok || exposure.Confidence < 55 {
-			continue
-		}
-		if fuzz.RegularResponses(responses) && len(responses) >= 3 {
-			continue
-		}
-		created, err := s.recordExposure(ctx, crack, target, variant, response, exposure)
-		if err != nil {
-			stats.IncErrors()
-			continue
-		}
-		stats.IncHits(created)
-	}
-	if s.store.StringSetting(ctx, "nvca", "false") == "true" {
+	var phases sync.WaitGroup
+	phases.Add(4)
+	go func() {
+		defer phases.Done()
+		finJS := stats.Phase("js")
+		s.jsIntel(ctx, crack, base, target, stats)
+		finJS()
+	}()
+	go func() {
+		defer phases.Done()
+		finDecouverte := stats.Phase("decouverte")
+		s.decouvrirVecteurs(ctx, crack, target, base, stats, &budgetRequetes{max: s.entier(ctx, "requests_max", 400)})
+		finDecouverte()
+	}()
+	go func() {
+		defer phases.Done()
 		finNVCA := stats.Phase("nvca")
-		s.probeNVCA(ctx, crack, base, target, stats)
+		if s.store.StringSetting(ctx, "nvca", "false") == "true" {
+			s.probeNVCA(ctx, crack, base, target, stats)
+		}
 		finNVCA()
-	}
+	}()
+	go func() {
+		defer phases.Done()
+		s.probeVariantes(ctx, crack, target, pathConfig, base, baseline, stats)
+	}()
+	phases.Wait()
 }
 
 // MaxVariants borne le nombre de formes testées par sonde.
@@ -773,6 +723,76 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 	}
 	if len(endpoints) > 0 && s.store.StringSetting(ctx, "uafr", "false") == "true" {
 		s.probeUAFR(ctx, crack, base, target, endpoints, stats)
+	}
+}
+
+// probeVariantes teste les formes du chemin et enregistre les expositions.
+func (s *Scanner) probeVariantes(ctx context.Context, crack store.Crack, target string, pathConfig store.Path, base *url.URL, baseline fuzz.Response, stats *Stats) {
+	variants := fuzz.VariantPaths(pathConfig.Raw)
+	if s.store.StringSetting(ctx, "variants_extended", "false") == "true" {
+		variants = fuzz.VariantsExtended(pathConfig.Raw)
+	}
+	variants = mergeVariants(variants, pathConfig.Variants)
+	finVar := stats.Phase("variantes")
+	type resultat struct {
+		variant  string
+		url      string
+		response fuzz.Response
+		ok       bool
+	}
+	resultats := make([]resultat, len(variants))
+	var attente sync.WaitGroup
+	for i, variant := range variants {
+		requestURL, err := joinTargetPath(base, variant)
+		if err != nil {
+			stats.IncErrors()
+			continue
+		}
+		attente.Add(1)
+		go func(i int, variant, requestURL string) {
+			defer attente.Done()
+			response, err := s.get(ctx, requestURL)
+			stats.IncRequests()
+			if err != nil {
+				stats.IncErrors()
+				return
+			}
+			resultats[i] = resultat{variant: variant, url: requestURL, response: response, ok: true}
+		}(i, variant, requestURL)
+	}
+	attente.Wait()
+	finVar()
+	responses := make([]fuzz.Response, 0, len(variants))
+	for _, resultat := range resultats {
+		if !resultat.ok {
+			continue
+		}
+		variant, requestURL, response := resultat.variant, resultat.url, resultat.response
+		responses = append(responses, response)
+
+		decision := fuzz.Compare(baseline, response)
+		if !decision.Divergent {
+			continue
+		}
+		stats.IncDivergent()
+		if baseURL, err := url.Parse(requestURL); err == nil {
+			if len(upload.Chercher(response.Body, baseURL)) > 0 {
+				s.enregistrerVecteur(ctx, crack, target, "formulaire", variant, "formulaire d'envoi de fichier")
+			}
+		}
+		exposure, ok := extract.Detect(pathConfig.Raw, response.Body)
+		if !ok || exposure.Confidence < 55 {
+			continue
+		}
+		if fuzz.RegularResponses(responses) && len(responses) >= 3 {
+			continue
+		}
+		created, err := s.recordExposure(ctx, crack, target, variant, response, exposure)
+		if err != nil {
+			stats.IncErrors()
+			continue
+		}
+		stats.IncHits(created)
 	}
 }
 

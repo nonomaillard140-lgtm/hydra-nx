@@ -50,12 +50,13 @@ import (
 )
 
 type Scanner struct {
-	store    *store.Store
-	client   *http.Client
-	clientFP *http.Client
-	limiter  *HostLimiter
-	addons   *addons.Registry
-	OnHit    func(store.Hit)
+	store      *store.Store
+	client     *http.Client
+	clientFP   *http.Client
+	clientLong *http.Client
+	limiter    *HostLimiter
+	addons     *addons.Registry
+	OnHit      func(store.Hit)
 }
 
 type Stats struct {
@@ -131,9 +132,10 @@ func NewScanner(st *store.Store, timeout time.Duration, hostLimit int) *Scanner 
 	empreinte := transport.Clone()
 	empreinte.DialTLSContext = tlsfp.Dial
 	clientFP := &http.Client{Transport: empreinte, Timeout: timeout + 5*time.Second, CheckRedirect: repli}
+	clientLong := &http.Client{Transport: acheminement, CheckRedirect: repli}
 	pma.Client = client
 	pma.ReglerIdentifiants(st.StringSetting(context.Background(), "sql_identifiants", ""))
-	return &Scanner{store: st, client: client, clientFP: clientFP, limiter: NewHostLimiter(hostLimit), addons: addons.NewRegistry()}
+	return &Scanner{store: st, client: client, clientFP: clientFP, clientLong: clientLong, limiter: NewHostLimiter(hostLimit), addons: addons.NewRegistry()}
 }
 
 func (s *Scanner) RunCrack(ctx context.Context, crackID int64) error {
@@ -157,11 +159,15 @@ func (s *Scanner) RunCrack(ctx context.Context, crackID int64) error {
 	}
 	cibles := list.Items
 	stats := Stats{}
-	if s.store.StringSetting(ctx, "subdomains", "false") == "true" {
-		cibles = s.etendre(ctx, cibles, &stats)
-	}
 	stats.SetTargets(len(cibles))
 	_ = s.store.SetCrackStatus(ctx, crack.ID, "running", store.MarshalJSON(&stats))
+	if s.store.StringSetting(ctx, "subdomains", "false") == "true" {
+		fin := stats.Phase("sousdomaines")
+		cibles = s.etendre(ctx, cibles, &stats)
+		fin()
+		stats.SetTargets(len(cibles))
+		_ = s.store.SetCrackStatus(ctx, crack.ID, "running", store.MarshalJSON(&stats))
+	}
 	paralleles := s.paralleles(ctx)
 	sem := make(chan struct{}, paralleles)
 	var attente sync.WaitGroup
@@ -219,30 +225,59 @@ func (s *Scanner) etendre(ctx context.Context, cibles []string, stats *Stats) []
 	for _, cible := range cibles {
 		vus[strings.ToLower(cible)] = true
 	}
-	ajoutes := 0
+	var domaines []string
 	for _, cible := range cibles {
-		if ctx.Err() != nil || ajoutes >= MaxSousDomaines {
-			break
-		}
 		if _, depot := ggb.Parse(cible); depot || !subdomains.DomaineNu(cible) {
 			continue
 		}
-		for _, sous := range s.sousDomaines(ctx, cible, stats) {
-			if vus[sous] || ajoutes >= MaxSousDomaines {
+		domaines = append(domaines, cible)
+	}
+	trouves := make([][]string, len(domaines))
+	var attente sync.WaitGroup
+	for i, domaine := range domaines {
+		attente.Add(1)
+		go func(i int, domaine string) {
+			defer attente.Done()
+			trouves[i] = s.sousDomaines(ctx, domaine, stats)
+		}(i, domaine)
+	}
+	attente.Wait()
+	var candidats []string
+	for _, liste := range trouves {
+		for _, sous := range liste {
+			cle := strings.ToLower(sous)
+			if vus[cle] {
 				continue
 			}
-			if !resout(ctx, sous) {
-				continue
-			}
-			vus[sous] = true
-			out = append(out, sous)
-			ajoutes++
+			vus[cle] = true
+			candidats = append(candidats, sous)
+		}
+	}
+	valides := make([]bool, len(candidats))
+	sem := make(chan struct{}, 8)
+	var resolution sync.WaitGroup
+	for i, candidat := range candidats {
+		if ctx.Err() != nil {
+			break
+		}
+		resolution.Add(1)
+		sem <- struct{}{}
+		go func(i int, candidat string) {
+			defer resolution.Done()
+			defer func() { <-sem }()
+			valides[i] = resout(ctx, candidat)
+		}(i, candidat)
+	}
+	resolution.Wait()
+	for i, candidat := range candidats {
+		if valides[i] && len(out)-len(cibles) < MaxSousDomaines {
+			out = append(out, candidat)
 		}
 	}
 	return out
 }
 
-// resout vérifie qu'un nom existe avant de lui consacrer un ouvrier.
+// resout indique si un hote resout en DNS.
 func resout(ctx context.Context, hote string) bool {
 	verif, annule := context.WithTimeout(ctx, 2*time.Second)
 	defer annule()
@@ -250,16 +285,162 @@ func resout(ctx context.Context, hote string) bool {
 	return err == nil
 }
 
-// sousDomaines interroge crt.sh pour un domaine.
-func (s *Scanner) sousDomaines(ctx context.Context, domaine string, stats *Stats) []string {
-	response, err := s.getLimite(ctx, "https://crt.sh/?q=%25."+url.QueryEscape(domaine)+"&output=json", 12*1024*1024)
-	stats.IncRequests()
-	if err != nil || response.Status != 200 {
-		return nil
-	}
-	return subdomains.Extraire(response.Body, domaine)
+// cacheSous memorise les sous-domaines par domaine pendant dix minutes.
+var cacheSous = struct {
+	sync.Mutex
+	m map[string]entreeSous
+}{m: make(map[string]entreeSous)}
+
+type entreeSous struct {
+	liste []string
+	fin   time.Time
 }
 
+func sousEnCache(domaine string) ([]string, bool) {
+	cacheSous.Lock()
+	defer cacheSous.Unlock()
+	entree, ok := cacheSous.m[domaine]
+	if !ok || time.Now().After(entree.fin) {
+		return nil, false
+	}
+	return entree.liste, true
+}
+
+func memoriserSous(domaine string, liste []string) {
+	cacheSous.Lock()
+	cacheSous.m[domaine] = entreeSous{liste: liste, fin: time.Now().Add(10 * time.Minute)}
+	cacheSous.Unlock()
+}
+
+// sousDomaines interroge les sources, avec cache et budget court.
+func (s *Scanner) sousDomaines(ctx context.Context, domaine string, stats *Stats) []string {
+	if liste, ok := sousEnCache(domaine); ok {
+		return liste
+	}
+	ctxt, annule := context.WithTimeout(ctx, 1200*time.Millisecond)
+	defer annule()
+	liste, valide := s.moissonner(ctxt, domaine, stats)
+	if !valide {
+		s.rafraichir(ctx, domaine)
+		return nil
+	}
+	memoriserSous(domaine, liste)
+	return liste
+}
+
+var enRafraichissement = struct {
+	sync.Mutex
+	m map[string]bool
+}{m: make(map[string]bool)}
+
+// rafraichir remplit le cache en tache de fond, sans doublon.
+func (s *Scanner) rafraichir(ctx context.Context, domaine string) {
+	enRafraichissement.Lock()
+	if enRafraichissement.m[domaine] {
+		enRafraichissement.Unlock()
+		return
+	}
+	enRafraichissement.m[domaine] = true
+	enRafraichissement.Unlock()
+	go func() {
+		defer func() {
+			enRafraichissement.Lock()
+			delete(enRafraichissement.m, domaine)
+			enRafraichissement.Unlock()
+		}()
+		ctxt, annule := context.WithTimeout(context.WithoutCancel(ctx), 75*time.Second)
+		defer annule()
+		if liste, valide := s.moissonner(ctxt, domaine, nil); valide {
+			memoriserSous(domaine, liste)
+		}
+	}()
+}
+
+func (s *Scanner) sourceCrt(ctx context.Context, domaine string) ([]string, bool) {
+	response, err := s.getLimite(ctx, "https://crt.sh/?q=%25."+url.QueryEscape(domaine)+"&output=json", 12*1024*1024)
+	if err != nil || response.Status != 200 {
+		return nil, false
+	}
+	return subdomains.Extraire(response.Body, domaine), true
+}
+
+func (s *Scanner) sourceCertspotter(ctx context.Context, domaine string) ([]string, bool) {
+	response, err := s.getLimite(ctx, "https://api.certspotter.com/v1/issuances?domain="+url.QueryEscape(domaine)+"&include_subdomains=true&expand=dns_names", 8*1024*1024)
+	if err != nil || response.Status != 200 {
+		return nil, false
+	}
+	var lots []struct {
+		DNSNames []string `json:"dns_names"`
+	}
+	if json.Unmarshal(response.Body, &lots) != nil {
+		return nil, false
+	}
+	suffixe := "." + strings.ToLower(domaine)
+	var out []string
+	for _, lot := range lots {
+		for _, nom := range lot.DNSNames {
+			if strings.HasSuffix(strings.ToLower(nom), suffixe) {
+				out = append(out, nom)
+			}
+		}
+	}
+	return out, true
+}
+
+func (s *Scanner) sourceHackertarget(ctx context.Context, domaine string) ([]string, bool) {
+	response, err := s.getLimite(ctx, "https://api.hackertarget.com/hostsearch/?q="+url.QueryEscape(domaine), 4*1024*1024)
+	if err != nil || response.Status != 200 {
+		return nil, false
+	}
+	suffixe := strings.ToLower(domaine)
+	var out []string
+	for _, ligne := range strings.Split(string(response.Body), "\n") {
+		hote := strings.TrimSpace(strings.SplitN(ligne, ",", 2)[0])
+		if hote != "" && strings.HasSuffix(strings.ToLower(hote), suffixe) {
+			out = append(out, hote)
+		}
+	}
+	return out, true
+}
+
+// moissonner interroge les sources en parallele et fusionne les hotes.
+func (s *Scanner) moissonner(ctx context.Context, domaine string, stats *Stats) ([]string, bool) {
+	sources := []func(context.Context, string) ([]string, bool){s.sourceCrt, s.sourceCertspotter, s.sourceHackertarget}
+	resultats := make([][]string, len(sources))
+	valides := make([]bool, len(sources))
+	var attente sync.WaitGroup
+	for i, source := range sources {
+		attente.Add(1)
+		go func(i int, source func(context.Context, string) ([]string, bool)) {
+			defer attente.Done()
+			if stats != nil {
+				stats.IncRequests()
+			}
+			resultats[i], valides[i] = source(ctx, domaine)
+		}(i, source)
+	}
+	attente.Wait()
+	vus := make(map[string]bool)
+	var out []string
+	auMoinsUn := false
+	for i := range sources {
+		if !valides[i] {
+			continue
+		}
+		auMoinsUn = true
+		for _, hote := range resultats[i] {
+			hote = strings.ToLower(strings.TrimSuffix(hote, "."))
+			if hote == "" || vus[hote] {
+				continue
+			}
+			vus[hote] = true
+			out = append(out, hote)
+		}
+	}
+	return out, auMoinsUn
+}
+
+// scanTarget analyse une cible.
 func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target string, pathConfig store.Path, stats *Stats) {
 	if s.store.StringSetting(ctx, "ggb", "false") == "true" {
 		if repo, ok := ggb.Parse(target); ok {
@@ -415,6 +596,9 @@ func (s *Scanner) envoyerLimite(ctx context.Context, methode, requestURL string,
 			req.Header.Set("X-Forwarded-Proto", "https")
 		}
 		client := s.client
+		if strings.HasPrefix(requestURL, "https://crt.sh/") {
+			client = s.clientLong
+		}
 		empreinte := s.store.StringSetting(ctx, "tls_fingerprint", "false") == "true"
 		if empreinte {
 			client = s.clientFP
@@ -677,15 +861,32 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 	if s.store.StringSetting(ctx, "ajs", "false") == "true" && ajs.Present(page.Body) {
 		s.probeAJS(ctx, crack, target, page.Body, stats)
 	}
-	for _, script := range jsintel.ScriptsWith(page.Body, base, s.store.StringSetting(ctx, "js_ext", "false") == "true") {
-		if ctx.Err() != nil {
-			return
-		}
-		response, err := s.get(ctx, script)
-		stats.IncRequests()
-		if err != nil || response.Status != 200 {
+	type resultatJS struct {
+		script   string
+		response fuzz.Response
+		ok       bool
+	}
+	scripts := jsintel.ScriptsWith(page.Body, base, s.store.StringSetting(ctx, "js_ext", "false") == "true")
+	resultats := make([]resultatJS, len(scripts))
+	var attente sync.WaitGroup
+	for i, script := range scripts {
+		attente.Add(1)
+		go func(i int, script string) {
+			defer attente.Done()
+			response, err := s.get(ctx, script)
+			stats.IncRequests()
+			if err != nil || response.Status != 200 {
+				return
+			}
+			resultats[i] = resultatJS{script: script, response: response, ok: true}
+		}(i, script)
+	}
+	attente.Wait()
+	for _, resultat := range resultats {
+		if !resultat.ok {
 			continue
 		}
+		script, response := resultat.script, resultat.response
 		path := "/"
 		if parsed, err := url.Parse(script); err == nil && parsed.Path != "" {
 			path = parsed.Path
@@ -699,7 +900,7 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 		}
 		discovered := jsintel.Endpoints(response.Body)
 		endpoints = append(endpoints, discovered...)
-		stats.IncEndpoints(len(jsintel.Endpoints(response.Body)))
+		stats.IncEndpoints(len(discovered))
 		for _, lib := range jsintel.Libraries(response.Body) {
 			if !lib.Vulnerable {
 				continue

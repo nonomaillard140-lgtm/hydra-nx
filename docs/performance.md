@@ -19,3 +19,20 @@ Sondes mesurees separement apres parallelisation (ms) : adminer 354-564, nuage 3
 Derniere etape : `js`, `decouverte`, `variantes` et `nvca` partent ensemble apres la requete de reference. Le total ne vaut plus la somme des phases mais la plus lente d entre elles, soit environ 0,9 s de plancher.
 | adminer parallelise | 1,00 a 1,33 s | ~150 ms (sonde) | ~125 ms | ~100 ms | 5 |
 | prefixes nuage parallelises | 0,77 a 0,88 s | ~150 ms (adminer) | ~500 ms (nuage) | ~100 ms | 5 |
+
+## Decouverte de sous-domaines (crt.sh)
+
+Constat : `etendre` appelait crt.sh avant le passage en `running`, sans budget propre et avec le client a 17 s de timeout. Mesures directes : 23,6 s puis 40,2 s, un 502 au passage, et des scans a 18-40 s de latence alors que le scan lui-meme tient sous la seconde.
+
+Corrections :
+
+- passage en `running` et ecriture de `started_at` avant l enumeration, chrono `phases_ms.sousdomaines`
+- budget synchrone de 1,2 s et client HTTP dedie sans timeout global
+- cache memoire par domaine, TTL 10 minutes, partage entre scans
+- rafraichissement en tache de fond (single-flight, 75 s) quand le budget synchrone expire
+- trois sources interrogees en parallele et fusionnees : crt.sh, certspotter, hackertarget
+- resolution DNS des candidats en parallele, 8 de front
+
+Resultats (liste 3, 5 preuves invariantes) : premier scan d un domaine 2,3-3,3 s, scans suivants 0,85-1,9 s avec `sousdomaines` a 0 ms. Avant : 18 a 40 s.
+
+Sur cache chaud, le compteur `requests` passe de 22 a 19 : les sources ne sont plus appelees.

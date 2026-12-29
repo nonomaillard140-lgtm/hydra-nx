@@ -861,15 +861,18 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 	if s.store.StringSetting(ctx, "ajs", "false") == "true" && ajs.Present(page.Body) {
 		s.probeAJS(ctx, crack, target, page.Body, stats)
 	}
-	type resultatJS struct {
-		script   string
+	type chargement struct {
+		chemin   string
 		response fuzz.Response
 		ok       bool
 	}
 	scripts := jsintel.ScriptsWith(page.Body, base, s.store.StringSetting(ctx, "js_ext", "false") == "true")
-	resultats := make([]resultatJS, len(scripts))
+	charges := make([]chargement, len(scripts))
 	var attente sync.WaitGroup
 	for i, script := range scripts {
+		if ctx.Err() != nil {
+			return
+		}
 		attente.Add(1)
 		go func(i int, script string) {
 			defer attente.Done()
@@ -878,30 +881,29 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 			if err != nil || response.Status != 200 {
 				return
 			}
-			resultats[i] = resultatJS{script: script, response: response, ok: true}
+			charges[i] = chargement{chemin: script, response: response, ok: true}
 		}(i, script)
 	}
 	attente.Wait()
-	for _, resultat := range resultats {
-		if !resultat.ok {
+	for _, charge := range charges {
+		if !charge.ok {
 			continue
 		}
-		script, response := resultat.script, resultat.response
 		path := "/"
-		if parsed, err := url.Parse(script); err == nil && parsed.Path != "" {
+		if parsed, err := url.Parse(charge.chemin); err == nil && parsed.Path != "" {
 			path = parsed.Path
 		}
-		if exposure, ok := extract.Detect(path, response.Body); ok && exposure.Confidence >= 55 {
+		if exposure, ok := extract.Detect(path, charge.response.Body); ok && exposure.Confidence >= 55 {
 			if filtered, keep := FilterFindings(exposure, chunkPath(path)); keep {
-				if created, err := s.recordExposure(ctx, crack, target, path, response, filtered); err == nil {
+				if created, err := s.recordExposure(ctx, crack, target, path, charge.response, filtered); err == nil {
 					stats.IncHits(created)
 				}
 			}
 		}
-		discovered := jsintel.Endpoints(response.Body)
+		discovered := jsintel.Endpoints(charge.response.Body)
 		endpoints = append(endpoints, discovered...)
 		stats.IncEndpoints(len(discovered))
-		for _, lib := range jsintel.Libraries(response.Body) {
+		for _, lib := range jsintel.Libraries(charge.response.Body) {
 			if !lib.Vulnerable {
 				continue
 			}
@@ -909,14 +911,28 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 				stats.IncHits(created)
 			}
 		}
-		for _, mapping := range jsintel.Maps(response.Body, base) {
-			mapped, err := s.get(ctx, mapping)
-			stats.IncRequests()
-			if err != nil || mapped.Status != 200 {
+		mappings := jsintel.Maps(charge.response.Body, base)
+		cartes := make([]chargement, len(mappings))
+		var cartesAttente sync.WaitGroup
+		for j, mapping := range mappings {
+			cartesAttente.Add(1)
+			go func(j int, mapping string) {
+				defer cartesAttente.Done()
+				mapped, err := s.get(ctx, mapping)
+				stats.IncRequests()
+				if err != nil || mapped.Status != 200 {
+					return
+				}
+				cartes[j] = chargement{chemin: mapping, response: mapped, ok: true}
+			}(j, mapping)
+		}
+		cartesAttente.Wait()
+		for _, carte := range cartes {
+			if !carte.ok {
 				continue
 			}
-			if exposure, ok := extract.Detect(mapping, mapped.Body); ok && exposure.Confidence >= 55 {
-				if created, err := s.recordExposure(ctx, crack, target, mapping, mapped, exposure); err == nil {
+			if exposure, ok := extract.Detect(carte.chemin, carte.response.Body); ok && exposure.Confidence >= 55 {
+				if created, err := s.recordExposure(ctx, crack, target, carte.chemin, carte.response, exposure); err == nil {
 					stats.IncHits(created)
 				}
 			}

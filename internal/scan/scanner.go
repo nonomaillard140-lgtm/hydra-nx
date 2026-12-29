@@ -319,7 +319,7 @@ func (s *Scanner) sousDomaines(ctx context.Context, domaine string, stats *Stats
 	}
 	ctxt, annule := context.WithTimeout(ctx, 1200*time.Millisecond)
 	defer annule()
-	liste, valide := s.moissonner(ctxt, domaine, stats)
+	liste, valide := s.moissonner(ctxt, domaine, stats, false)
 	if !valide {
 		s.rafraichir(ctx, domaine)
 		return nil
@@ -350,7 +350,7 @@ func (s *Scanner) rafraichir(ctx context.Context, domaine string) {
 		}()
 		ctxt, annule := context.WithTimeout(context.WithoutCancel(ctx), 75*time.Second)
 		defer annule()
-		if liste, valide := s.moissonner(ctxt, domaine, nil); valide {
+		if liste, valide := s.moissonner(ctxt, domaine, nil, true); valide {
 			memoriserSous(domaine, liste)
 		}
 	}()
@@ -404,8 +404,11 @@ func (s *Scanner) sourceHackertarget(ctx context.Context, domaine string) ([]str
 }
 
 // moissonner interroge les sources en parallele et fusionne les hotes.
-func (s *Scanner) moissonner(ctx context.Context, domaine string, stats *Stats) ([]string, bool) {
-	sources := []func(context.Context, string) ([]string, bool){s.sourceCrt, s.sourceCertspotter, s.sourceHackertarget}
+func (s *Scanner) moissonner(ctx context.Context, domaine string, stats *Stats, complet bool) ([]string, bool) {
+	sources := []func(context.Context, string) ([]string, bool){s.sourceCrt, s.sourceCertspotter}
+	if complet {
+		sources = append(sources, s.sourceHackertarget)
+	}
 	resultats := make([][]string, len(sources))
 	valides := make([]bool, len(sources))
 	var attente sync.WaitGroup

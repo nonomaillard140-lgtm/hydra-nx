@@ -49,3 +49,5 @@ Corrections :
 - fetch des scripts et des source maps JS en parallele, decisions dans l ordre d origine
 
 Resultats : `decouverte` 1 044 -> 368-437 ms, `sonde_dav` 367 -> 130 ms, `js` 400-900 -> 200-340 ms, total 0,80-1,15 -> 0,38-0,52 s. Les 5 preuves restent invariantes.
+
+Note : hackertarget est gratuit a ~50 appels par jour, il est donc reserve au rafraichissement de fond. Le chemin synchrone n interroge que crt.sh et certspotter.

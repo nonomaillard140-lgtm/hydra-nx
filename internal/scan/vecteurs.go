@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"hydra/internal/fuzz"
 	"hydra/internal/nuage"
 	"hydra/internal/pma"
 	"hydra/internal/score"
@@ -274,14 +275,24 @@ func liensPage(page []byte, base *url.URL) []string {
 
 // davDisponible cherche une collection WebDAV ouverte et renvoie son chemin.
 func (s *Scanner) davDisponible(ctx context.Context, base *url.URL) (string, string) {
-	for _, chemin := range upload.DavChemins {
-		adresse := base.Scheme + "://" + base.Host + chemin
-		reponse, err := s.envoyerLimite(ctx, "PROPFIND", adresse, nil, map[string]string{"Depth": "0"}, 8192)
-		if err != nil {
-			continue
-		}
-		if reponse.Status == 207 {
-			return chemin, "ouvert sur " + chemin
+	statuts := make([]int, len(upload.DavChemins))
+	var attente sync.WaitGroup
+	for i, chemin := range upload.DavChemins {
+		attente.Add(1)
+		go func(i int, chemin string) {
+			defer attente.Done()
+			adresse := base.Scheme + "://" + base.Host + chemin
+			reponse, err := s.envoyerLimite(ctx, "PROPFIND", adresse, nil, map[string]string{"Depth": "0"}, 8192)
+			if err != nil {
+				return
+			}
+			statuts[i] = reponse.Status
+		}(i, chemin)
+	}
+	attente.Wait()
+	for i, statut := range statuts {
+		if statut == 207 {
+			return upload.DavChemins[i], "ouvert sur " + upload.DavChemins[i]
 		}
 	}
 	return "", "absent"
@@ -397,51 +408,81 @@ func (s *Scanner) decouvrirNuage(ctx context.Context, crack store.Crack, host st
 		}
 		prefixes[i] = prefixe
 	}
-	trouve := make([]bool, len(prefixes))
+	type resultatNuage struct {
+		prefixe string
+		page    fuzz.Response
+		ok      bool
+	}
+	gagne := make(chan resultatNuage, 1)
 	var attente sync.WaitGroup
-	for i, prefixe := range prefixes {
+	for _, prefixe := range prefixes {
 		attente.Add(1)
-		go func(i int, prefixe string) {
+		go func(prefixe string) {
 			defer attente.Done()
 			adresse := base.Scheme + "://" + base.Host + prefixe + "status.php"
 			reponse, err := s.envoyerLimite(ctx, http.MethodGet, adresse, nil, nil, 64*1024)
 			if err != nil || reponse.Status != 200 || !nuage.EstNextcloud(reponse.Body) {
 				return
 			}
-			trouve[i] = true
-		}(i, prefixe)
+			accueil := base.Scheme + "://" + base.Host + prefixe
+			page, err := s.envoyerLimite(ctx, http.MethodGet, accueil, nil, nil, 256*1024)
+			if err != nil || page.Status != 200 {
+				return
+			}
+			select {
+			case gagne <- resultatNuage{prefixe: prefixe, page: page, ok: true}:
+			default:
+			}
+		}(prefixe)
 	}
-	attente.Wait()
-	for i, ok := range trouve {
-		if !ok {
+	fini := make(chan struct{})
+	go func() {
+		attente.Wait()
+		close(fini)
+	}()
+	var trouve resultatNuage
+	select {
+	case trouve = <-gagne:
+	case <-fini:
+		select {
+		case trouve = <-gagne:
+		default:
+		}
+	}
+	if !trouve.ok {
+		return "absent"
+	}
+	prefixe := trouve.prefixe
+	jetons := nuage.Jetons(trouve.page.Body)
+	for _, ajoute := range strings.Split(s.store.StringSetting(ctx, "nuage_jetons", ""), ",") {
+		if ajoute = strings.TrimSpace(ajoute); ajoute != "" {
+			jetons = append(jetons, ajoute)
+		}
+	}
+	limite := len(jetons)
+	if limite > 5 {
+		limite = 5
+	}
+	ouverts := make([]bool, limite)
+	var partages sync.WaitGroup
+	for i := 0; i < limite; i++ {
+		partages.Add(1)
+		go func(i int) {
+			defer partages.Done()
+			ouverts[i] = nuage.PartageOuvert(ctx, base.Scheme+"://"+base.Host+prefixe, jetons[i])
+		}(i)
+	}
+	partages.Wait()
+	for i := 0; i < limite; i++ {
+		if !ouverts[i] {
 			continue
 		}
-		prefixe := prefixes[i]
-		accueil := base.Scheme + "://" + base.Host + prefixe
-		page, err := s.envoyerLimite(ctx, http.MethodGet, accueil, nil, nil, 256*1024)
-		if err != nil || page.Status != 200 {
-			return "instance sans partage visible"
-		}
-		jetons := nuage.Jetons(page.Body)
-		for _, ajoute := range strings.Split(s.store.StringSetting(ctx, "nuage_jetons", ""), ",") {
-			if ajoute = strings.TrimSpace(ajoute); ajoute != "" {
-				jetons = append(jetons, ajoute)
-			}
-		}
-		for i, jeton := range jetons {
-			if i >= 5 {
-				break
-			}
-			if !nuage.PartageOuvert(ctx, base.Scheme+"://"+base.Host+prefixe, jeton) {
-				continue
-			}
-			chemin := prefixe + "public.php/dav/files/" + jeton + "/"
-			s.enregistrerVecteur(ctx, crack, host, "nuage", chemin, "partage Nextcloud public "+jeton)
-			return "partage ouvert " + jeton
-		}
-		return "instance sans partage ouvert"
+		jeton := jetons[i]
+		chemin := prefixe + "public.php/dav/files/" + jeton + "/"
+		s.enregistrerVecteur(ctx, crack, host, "nuage", chemin, "partage Nextcloud public "+jeton)
+		return "partage ouvert " + jeton
 	}
-	return "absent"
+	return "instance sans partage ouvert"
 }
 
 // epuise indique que le budget est consomme.

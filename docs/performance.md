@@ -36,3 +36,16 @@ Corrections :
 Resultats (liste 3, 5 preuves invariantes) : premier scan d un domaine 2,3-3,3 s, scans suivants 0,85-1,9 s avec `sousdomaines` a 0 ms. Avant : 18 a 40 s.
 
 Sur cache chaud, le compteur `requests` passe de 22 a 19 : les sources ne sont plus appelees.
+
+## Sondes de vecteurs et jsIntel
+
+Constat : `decouverte` pesait 1 044 ms et `jsIntel` 400-900 ms. La premiere lancait cinq sondes en parallele puis attendait, avant d enchainer gestionnaires et exploration en serie ; la seconde recuperait les scripts un par un.
+
+Corrections :
+
+- gestionnaires et exploration joints au groupe parallele
+- jetons Nextcloud testes en parallele et pipeline de la sonde nuage (accueil des qu une instance repond)
+- PROPFIND WebDAV lances en parallele, decision dans l ordre des chemins
+- fetch des scripts et des source maps JS en parallele, decisions dans l ordre d origine
+
+Resultats : `decouverte` 1 044 -> 368-437 ms, `sonde_dav` 367 -> 130 ms, `js` 400-900 -> 200-340 ms, total 0,80-1,15 -> 0,38-0,52 s. Les 5 preuves restent invariantes.

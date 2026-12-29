@@ -75,20 +75,27 @@ func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host
 			stats.Noter("nuage", s.decouvrirNuage(ctx, crack, host, base))
 		}()
 	}
+	if budget.prendre() {
+		attente.Add(1)
+		go func() {
+			defer attente.Done()
+			fin := stats.Phase("sonde_gestionnaires")
+			defer fin()
+			stats.Noter("gestionnaires", s.decouvrirEndpoints(ctx, crack, host, base, budget))
+		}()
+	}
+	if s.store.StringSetting(ctx, "crawl", "true") == "true" && budget.prendre() {
+		attente.Add(1)
+		go func() {
+			defer attente.Done()
+			fin := stats.Phase("sonde_exploration")
+			defer fin()
+			stats.Noter("exploration", s.decouvrirFormulaires(ctx, crack, host, base, budget))
+		}()
+	}
 	attente.Wait()
 	if budget.epuise() {
 		stats.Noter("budget", "epuise")
-	}
-	if budget.prendre() {
-		fin := stats.Phase("sonde_gestionnaires")
-		stats.Noter("gestionnaires", s.decouvrirEndpoints(ctx, crack, host, base, budget))
-		fin()
-	}
-
-	if s.store.StringSetting(ctx, "crawl", "true") == "true" {
-		fin := stats.Phase("sonde_exploration")
-		stats.Noter("exploration", s.decouvrirFormulaires(ctx, crack, host, base, budget))
-		fin()
 	}
 }
 

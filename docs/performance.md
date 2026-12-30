@@ -91,3 +91,9 @@ A/B en fenetre identique, 24 scans de chaque cote :
 - avec plafond : js mediane 307 ms, max 496, decouverte 417, total 0,33-0,70 s
 
 Les phases voisines baissent aussi (file du limiteur), les 5 preuves restent invariantes. Cout : un script de plus de 4 s est abandonne.
+
+## A/B host_limit : 8 contre 16
+
+Fenetre identique, 24 scans par valeur, plafond js actif. 16 est perdant partout : decouverte 448 contre 389, js 308 contre 274, pma 211 contre 191, et les maximums doublent (879 contre 494, 593 contre 404).
+
+Conclusion : host_limit reste a 8 sur cette machine (4 coeurs). Au-dela, la file du limiteur s allonge sans debit supplementaire et la variance explose.

@@ -897,7 +897,9 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 		go func(i int, script string) {
 			defer attente.Done()
 			defer func() { <-sem }()
-			response, err := s.get(ctx, script)
+			ctxt, annule := context.WithTimeout(ctx, 4*time.Second)
+			defer annule()
+			response, err := s.get(ctxt, script)
 			stats.IncRequests()
 			if err != nil || response.Status != 200 {
 				return
@@ -942,7 +944,9 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 			go func(j int, mapping string) {
 				defer cartesAttente.Done()
 				defer func() { <-cartesSem }()
-				mapped, err := s.get(ctx, mapping)
+				ctxt, annule := context.WithTimeout(ctx, 4*time.Second)
+				defer annule()
+				mapped, err := s.get(ctxt, mapping)
 				stats.IncRequests()
 				if err != nil || mapped.Status != 200 {
 					return

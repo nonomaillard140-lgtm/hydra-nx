@@ -69,3 +69,25 @@ Correction : une `pagePartagee` a `sync.Once`, declenchee par le premier demande
 Resultat : `sonde_exploration` 219 -> 152-176 ms. `requests` reste a 19 car la decouverte ne comptait deja pas ses requetes dans les stats.
 
 Limite connue : un scan sur huit environ subit une requete cible a ~5 s, qui bloque les huit creneaux du limiteur et fait culminer toutes les phases vers 5,1 s (total 5,4 s). Sans cette requete, le total reste a 0,39-0,69 s. Piste non retenue a ce stade : borner chaque script a 4 s, au prix de la couverture des scripts tres lents.
+
+## Plafond de 4 s par script JS
+
+Le pic a 5 s venait d un script qui tenait un creneau du limiteur. Chaque fetch de script et de source map est desormais borne a 4 s (contexte dedie), le reste de la phase gardant son budget.
+
+A/B en fenetre identique, 24 scans de chaque cote :
+
+- sans plafond : js mediane 441 ms, max 839, decouverte 594, total 0,44-0,95 s
+- avec plafond : js mediane 307 ms, max 496, decouverte 417, total 0,33-0,70 s
+
+Les phases voisines baissent aussi (file du limiteur), les 5 preuves restent invariantes. Cout : un script de plus de 4 s est abandonne.
+
+## Plafond de 4 s par script JS
+
+Le pic a 5 s venait d un script qui tenait un creneau du limiteur. Chaque fetch de script et de source map est desormais borne a 4 s (contexte dedie), le reste de la phase gardant son budget.
+
+A/B en fenetre identique, 24 scans de chaque cote :
+
+- sans plafond : js mediane 441 ms, max 839, decouverte 594, total 0,44-0,95 s
+- avec plafond : js mediane 307 ms, max 496, decouverte 417, total 0,33-0,70 s
+
+Les phases voisines baissent aussi (file du limiteur), les 5 preuves restent invariantes. Cout : un script de plus de 4 s est abandonne.

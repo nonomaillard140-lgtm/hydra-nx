@@ -51,3 +51,11 @@ Corrections :
 Resultats : `decouverte` 1 044 -> 368-437 ms, `sonde_dav` 367 -> 130 ms, `js` 400-900 -> 200-340 ms, total 0,80-1,15 -> 0,38-0,52 s. Les 5 preuves restent invariantes.
 
 Note : hackertarget est gratuit a ~50 appels par jour, il est donc reserve au rafraichissement de fond. Le chemin synchrone n interroge que crt.sh et certspotter.
+
+## Bornage de jsIntel
+
+Constat : un profil de huit scans a montre un scan a 5,58 s ou toutes les phases attendaient ~5,1 s. Cause : `jsIntel` lancait un goroutine par script sans borne et saturait `host_limit` (8), affamant les autres sondes.
+
+Correction : semaphore a 4 pour les scripts et 4 pour les source maps. Le fetch reste parallele, sans monopole du limiteur par hote.
+
+Profil apres correction (8 scans, cache chaud) : medianes decouverte 374, nuage 373, js 351 ms, maximums 470/469/398, total 0,39-0,65 s, 5 preuves et 19 requetes invariantes. Les trois postes restants tournent en parallele et sont au plancher d un aller-retour.

@@ -872,13 +872,16 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 	scripts := jsintel.ScriptsWith(page.Body, base, s.store.StringSetting(ctx, "js_ext", "false") == "true")
 	charges := make([]chargement, len(scripts))
 	var attente sync.WaitGroup
+	sem := make(chan struct{}, 4)
 	for i, script := range scripts {
 		if ctx.Err() != nil {
 			return
 		}
 		attente.Add(1)
+		sem <- struct{}{}
 		go func(i int, script string) {
 			defer attente.Done()
+			defer func() { <-sem }()
 			response, err := s.get(ctx, script)
 			stats.IncRequests()
 			if err != nil || response.Status != 200 {
@@ -917,10 +920,13 @@ func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL,
 		mappings := jsintel.Maps(charge.response.Body, base)
 		cartes := make([]chargement, len(mappings))
 		var cartesAttente sync.WaitGroup
+		cartesSem := make(chan struct{}, 4)
 		for j, mapping := range mappings {
 			cartesAttente.Add(1)
+			cartesSem <- struct{}{}
 			go func(j int, mapping string) {
 				defer cartesAttente.Done()
+				defer func() { <-cartesSem }()
 				mapped, err := s.get(ctx, mapping)
 				stats.IncRequests()
 				if err != nil || mapped.Status != 200 {

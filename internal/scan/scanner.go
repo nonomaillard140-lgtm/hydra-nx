@@ -50,13 +50,15 @@ import (
 )
 
 type Scanner struct {
-	store      *store.Store
-	client     *http.Client
-	clientFP   *http.Client
-	clientLong *http.Client
-	limiter    *HostLimiter
-	addons     *addons.Registry
-	OnHit      func(store.Hit)
+	store       *store.Store
+	client      *http.Client
+	clientFP    *http.Client
+	clientLong  *http.Client
+	repartiteur *proxy.Repartiteur
+	transport   *http.Transport
+	limiter     *HostLimiter
+	addons      *addons.Registry
+	OnHit       func(store.Hit)
 }
 
 type Stats struct {
@@ -124,10 +126,9 @@ func NewScanner(st *store.Store, timeout time.Duration, hostLimit int) *Scanner 
 		}
 		return nil
 	}
-	var acheminement http.RoundTripper = transport
-	if pool := proxy.Nouveau(st.StringSetting(context.Background(), "proxy_list", ""), transport); pool != nil {
-		acheminement = pool
-	}
+	repartiteur := &proxy.Repartiteur{Direct: transport}
+	repartiteur.Charger(proxy.Nouveau(listeProxies(context.Background(), st), transport))
+	acheminement := http.RoundTripper(repartiteur)
 	client := &http.Client{Transport: acheminement, Timeout: timeout + 5*time.Second, CheckRedirect: repli}
 	empreinte := transport.Clone()
 	empreinte.DialTLSContext = tlsfp.Dial
@@ -135,7 +136,7 @@ func NewScanner(st *store.Store, timeout time.Duration, hostLimit int) *Scanner 
 	clientLong := &http.Client{Transport: acheminement, CheckRedirect: repli}
 	pma.Client = client
 	pma.ReglerIdentifiants(st.StringSetting(context.Background(), "sql_identifiants", ""))
-	return &Scanner{store: st, client: client, clientFP: clientFP, clientLong: clientLong, limiter: NewHostLimiter(hostLimit), addons: addons.NewRegistry()}
+	return &Scanner{store: st, client: client, clientFP: clientFP, clientLong: clientLong, repartiteur: repartiteur, transport: transport, limiter: NewHostLimiter(hostLimit), addons: addons.NewRegistry()}
 }
 
 func (s *Scanner) RunCrack(ctx context.Context, crackID int64) error {
@@ -1616,4 +1617,24 @@ func (s *Stats) Phase(nom string) func() {
 		s.Phases[nom] += time.Since(debut).Milliseconds()
 		s.mu.Unlock()
 	}
+}
+
+// listeProxies assemble les proxies de la base et du reglage.
+func listeProxies(ctx context.Context, st *store.Store) string {
+	liste, err := st.ProxiesActifs(ctx)
+	if err != nil {
+		liste = ""
+	}
+	if extra := st.StringSetting(ctx, "proxy_list", ""); extra != "" {
+		if liste != "" {
+			liste += ","
+		}
+		liste += extra
+	}
+	return liste
+}
+
+// RechargerProxies reconstruit le pool depuis la base et le reglage.
+func (s *Scanner) RechargerProxies(ctx context.Context) {
+	s.repartiteur.Charger(proxy.Nouveau(listeProxies(ctx, s.store), s.transport))
 }

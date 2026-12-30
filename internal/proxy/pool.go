@@ -24,6 +24,7 @@ const (
 	blocageCourt = 2 * time.Minute
 	blocageLong  = time.Hour
 	essaisMax    = 3
+	delaiProxy   = 3 * time.Second
 )
 
 // entree associe une adresse de proxy a son protocole detecte.
@@ -299,6 +300,7 @@ func (p *Pool) transport(proxy *entree) *http.Transport {
 	construit := p.direct.Clone()
 	if proxy.http {
 		construit.Proxy = http.ProxyURL(proxy.adresse)
+		construit.DialContext = (&net.Dialer{Timeout: delaiProxy, KeepAlive: 30 * time.Second}).DialContext
 	} else {
 		construit.Proxy = nil
 		var auth *xproxy.Auth
@@ -306,10 +308,24 @@ func (p *Pool) transport(proxy *entree) *http.Transport {
 			secret, _ := proxy.adresse.User.Password()
 			auth = &xproxy.Auth{User: proxy.adresse.User.Username(), Password: secret}
 		}
-		dialeur, err := xproxy.SOCKS5("tcp", proxy.adresse.Host, auth, &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second})
+		dialeur, err := xproxy.SOCKS5("tcp", proxy.adresse.Host, auth, &net.Dialer{Timeout: delaiProxy, KeepAlive: 30 * time.Second})
 		if err == nil {
 			construit.DialContext = func(ctx context.Context, reseau, adresse string) (net.Conn, error) {
-				return dialeur.Dial(reseau, adresse)
+				type resultat struct {
+					conn net.Conn
+					err  error
+				}
+				canal := make(chan resultat, 1)
+				go func() {
+					conn, err := dialeur.Dial(reseau, adresse)
+					canal <- resultat{conn, err}
+				}()
+				select {
+				case r := <-canal:
+					return r.conn, r.err
+				case <-time.After(delaiProxy):
+					return nil, fmt.Errorf("proxy: connexion au-dela de %s", delaiProxy)
+				}
 			}
 		}
 	}

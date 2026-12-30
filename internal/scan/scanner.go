@@ -459,17 +459,18 @@ func (s *Scanner) scanTarget(ctx context.Context, crack store.Crack, target stri
 		return
 	}
 	var phases sync.WaitGroup
+	partagee := &pagePartagee{}
 	phases.Add(4)
 	go func() {
 		defer phases.Done()
 		finJS := stats.Phase("js")
-		s.jsIntel(ctx, crack, base, target, stats)
+		s.jsIntel(ctx, crack, base, target, stats, partagee)
 		finJS()
 	}()
 	go func() {
 		defer phases.Done()
 		finDecouverte := stats.Phase("decouverte")
-		s.decouvrirVecteurs(ctx, crack, target, base, stats, &budgetRequetes{max: s.entier(ctx, "requests_max", 400)})
+		s.decouvrirVecteurs(ctx, crack, target, base, stats, &budgetRequetes{max: s.entier(ctx, "requests_max", 400)}, partagee)
 		finDecouverte()
 	}()
 	go func() {
@@ -852,8 +853,22 @@ func (s *Scanner) recordExposure(ctx context.Context, crack store.Crack, host, r
 	return created, nil
 }
 
-func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL, target string, stats *Stats) {
-	page, err := s.get(ctx, base.String()+"/")
+// pagePartagee recupere la page d accueil une seule fois pour les phases js et exploration.
+type pagePartagee struct {
+	once sync.Once
+	page fuzz.Response
+	err  error
+}
+
+func (p *pagePartagee) obtenir(ctx context.Context, s *Scanner, base *url.URL) (fuzz.Response, error) {
+	p.once.Do(func() {
+		p.page, p.err = s.get(ctx, base.String()+"/")
+	})
+	return p.page, p.err
+}
+
+func (s *Scanner) jsIntel(ctx context.Context, crack store.Crack, base *url.URL, target string, stats *Stats, partagee *pagePartagee) {
+	page, err := partagee.obtenir(ctx, s, base)
 	if err != nil || page.Status >= 400 {
 		return
 	}

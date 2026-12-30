@@ -59,3 +59,13 @@ Constat : un profil de huit scans a montre un scan a 5,58 s ou toutes les phases
 Correction : semaphore a 4 pour les scripts et 4 pour les source maps. Le fetch reste parallele, sans monopole du limiteur par hote.
 
 Profil apres correction (8 scans, cache chaud) : medianes decouverte 374, nuage 373, js 351 ms, maximums 470/469/398, total 0,39-0,65 s, 5 preuves et 19 requetes invariantes. Les trois postes restants tournent en parallele et sont au plancher d un aller-retour.
+
+## Partage de la page d accueil
+
+Constat : `jsIntel` et `decouvrirFormulaires` recuperaient tous les deux `/`, soit deux allers-retours pour la meme ressource.
+
+Correction : une `pagePartagee` a `sync.Once`, declenchee par le premier demandeur, sert les deux phases. Aucune serialisation ajoutee, une requete supprimee.
+
+Resultat : `sonde_exploration` 219 -> 152-176 ms. `requests` reste a 19 car la decouverte ne comptait deja pas ses requetes dans les stats.
+
+Limite connue : un scan sur huit environ subit une requete cible a ~5 s, qui bloque les huit creneaux du limiteur et fait culminer toutes les phases vers 5,1 s (total 5,4 s). Sans cette requete, le total reste a 0,39-0,69 s. Piste non retenue a ce stade : borner chaque script a 4 s, au prix de la couverture des scripts tres lents.

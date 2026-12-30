@@ -19,7 +19,7 @@ import (
 )
 
 // decouvrirVecteurs sonde les moyens de depot sans identifiant.
-func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host string, base *url.URL, stats *Stats, budget *budgetRequetes) {
+func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host string, base *url.URL, stats *Stats, budget *budgetRequetes, partagee *pagePartagee) {
 	var attente sync.WaitGroup
 	if budget.prendre() {
 		attente.Add(1)
@@ -91,7 +91,7 @@ func (s *Scanner) decouvrirVecteurs(ctx context.Context, crack store.Crack, host
 			defer attente.Done()
 			fin := stats.Phase("sonde_exploration")
 			defer fin()
-			stats.Noter("exploration", s.decouvrirFormulaires(ctx, crack, host, base, budget))
+			stats.Noter("exploration", s.decouvrirFormulaires(ctx, crack, host, base, budget, partagee))
 		}()
 	}
 	attente.Wait()
@@ -192,7 +192,7 @@ func (s *Scanner) decouvrirPma(ctx context.Context, crack store.Crack, host stri
 
 // decouvrirFormulaires explore les liens du meme hote sur deux niveaux et
 // enregistre les pages portant un formulaire d'envoi de fichier.
-func (s *Scanner) decouvrirFormulaires(ctx context.Context, crack store.Crack, host string, base *url.URL, budget *budgetRequetes) string {
+func (s *Scanner) decouvrirFormulaires(ctx context.Context, crack store.Crack, host string, base *url.URL, budget *budgetRequetes, partagee *pagePartagee) string {
 	const pagesMax = 25
 	vus := map[string]bool{"/": true}
 	frontiere := append([]string{"/"}, amorces(ctx, s, base)...)
@@ -208,7 +208,13 @@ func (s *Scanner) decouvrirFormulaires(ctx context.Context, crack store.Crack, h
 				return fmt.Sprintf("%d pages, %d formulaire(s)", total, formulaires)
 			}
 			total++
-			reponse, err := s.envoyerLimite(ctx, http.MethodGet, base.Scheme+"://"+base.Host+chemin, nil, nil, 512*1024)
+			var reponse fuzz.Response
+			var err error
+			if chemin == "/" && partagee != nil {
+				reponse, err = partagee.obtenir(ctx, s, base)
+			} else {
+				reponse, err = s.envoyerLimite(ctx, http.MethodGet, base.Scheme+"://"+base.Host+chemin, nil, nil, 512*1024)
+			}
 			if err != nil || reponse.Status != 200 {
 				continue
 			}
@@ -359,7 +365,7 @@ func (b *budgetRequetes) prendre() bool {
 
 // DecouvrirVecteurs expose la decouverte de vecteurs aux outils de mesure.
 func (s *Scanner) DecouvrirVecteurs(ctx context.Context, crack store.Crack, host string, base *url.URL) {
-	s.decouvrirVecteurs(ctx, crack, host, base, &Stats{}, &budgetRequetes{})
+	s.decouvrirVecteurs(ctx, crack, host, base, &Stats{}, &budgetRequetes{}, nil)
 }
 
 // putDisponible ecrit un fichier temoin par PUT puis le retire.

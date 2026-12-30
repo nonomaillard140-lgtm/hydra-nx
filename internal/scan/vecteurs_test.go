@@ -126,7 +126,7 @@ func TestDavDisponible(t *testing.T) {
 	defer serveur.Close()
 	scanner, crack := bancVecteur(t)
 	base, _ := url.Parse(serveur.URL)
-	scanner.decouvrirVecteurs(context.Background(), crack, base.Host, base, &Stats{}, &budgetRequetes{})
+	scanner.decouvrirVecteurs(context.Background(), crack, base.Host, base, &Stats{}, &budgetRequetes{}, nil)
 	hits, err := scanner.store.Hits(context.Background(), crack.UserID, "upload", "", base.Host, 10)
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +166,7 @@ func TestDecouvrirFormulaires(t *testing.T) {
 	defer serveur.Close()
 	scanner, crack := bancVecteur(t)
 	base, _ := url.Parse(serveur.URL)
-	scanner.decouvrirFormulaires(context.Background(), crack, base.Host, base, &budgetRequetes{})
+	scanner.decouvrirFormulaires(context.Background(), crack, base.Host, base, &budgetRequetes{}, nil)
 	hits, err := scanner.store.Hits(context.Background(), crack.UserID, "upload", "", base.Host, 10)
 	if err != nil {
 		t.Fatal(err)
@@ -245,7 +245,7 @@ func TestBudgetEpuise(t *testing.T) {
 	scanner, crack := bancVecteur(t)
 	base, _ := url.Parse(serveur.URL)
 	stats := &Stats{}
-	scanner.decouvrirVecteurs(context.Background(), crack, base.Host, base, stats, &budgetRequetes{max: 1})
+	scanner.decouvrirVecteurs(context.Background(), crack, base.Host, base, stats, &budgetRequetes{max: 1}, nil)
 	if stats.Vecteurs["budget"] != "epuise" {
 		t.Fatalf("budget non applique: %+v", stats.Vecteurs)
 	}

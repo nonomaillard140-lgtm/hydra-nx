@@ -273,10 +273,14 @@ func (p *Pool) bloque(proxy *entree) bool {
 	return ok && time.Now().Before(fin)
 }
 
+// reussite ne leve pas un blocage en cours : un proxy qui flappe resterait
+// sinon reessaye a chaque requete. Le blocage expire de lui-meme.
 func (p *Pool) reussite(proxy *entree) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	delete(p.bloques, proxy.adresse.String())
+	if fin, ok := p.bloques[proxy.adresse.String()]; ok && time.Now().After(fin) {
+		delete(p.bloques, proxy.adresse.String())
+	}
 }
 
 func (p *Pool) echec(proxy *entree, duree time.Duration) {

@@ -38,3 +38,6 @@ Les memes chemins existent sous `/api/` pour la session. Scope admin requis.
 - pas de rotation par requete : le collage par hote est volontaire, pour ne pas changer d IP au milieu d une session
 - un proxy lent degrade le premier scan, puis il est ecarte
 - le pool est reconstruit a chaque rechargement, ce qui revalide tous les proxies
+
+- les sources de sous-domaines (crt.sh, certspotter, hackertarget) ne passent jamais par le pool : le proxy ny apporte rien et consomme leur budget
+- un blocage tient jusqu a expiration, meme si des requetes isolées reussissent ensuite, pour eviter le battement

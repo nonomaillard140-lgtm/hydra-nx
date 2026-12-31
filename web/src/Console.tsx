@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Activity, BellRing, Blocks, Gauge, KeyRound, Library, ListChecks, LogOut, MailCheck, Radar, Route, ScanSearch, Settings, ShieldCheck, ShieldEllipsis } from 'lucide-react';
+import { Activity, BellRing, Blocks, Gauge, KeyRound, Library, ListChecks, LogOut, MailCheck, Network, Radar, Route, ScanSearch, Settings, ShieldCheck, ShieldEllipsis } from 'lucide-react';
 import { api } from './api';
 import type { Me } from './types';
 import DashboardPage from './Dashboard';
@@ -9,6 +9,7 @@ import { LicensePage, NotificationsPage, SendPage } from './Settings';
 import SecurityPage from './Security';
 import AdminPage from './Admin';
 import CampagnesPage from './Campagnes';
+import ProxiesPage from './Proxies';
 import { Feedback } from './ui';
 
 const navigation = [
@@ -30,6 +31,7 @@ const navigation = [
   { group: 'Compte', items: [
     { id: 'license', label: 'Licence', icon: KeyRound, admin: false },
     { id: 'security', label: 'Sécurité', icon: ShieldCheck, admin: false },
+    { id: 'proxies', label: 'Proxys', icon: Network, admin: true },
     { id: 'admin', label: 'Administration', icon: Settings, admin: true },
   ] },
 ];
@@ -53,6 +55,7 @@ export default function Console({ me, onLogout, onMe }: { me: Me; onLogout: () =
       case 'notifications': return <NotificationsPage notify={notify} />;
       case 'send': return <SendPage notify={notify} />;
       case 'campagnes': return <CampagnesPage />;
+      case 'proxies': return <ProxiesPage notify={notify} />;
       case 'license': return <LicensePage />;
       case 'security': return <SecurityPage me={me} notify={notify} onPasswordChanged={onLogout} />;
       case 'admin': return me.user.role === 'admin' ? <AdminPage notify={notify} /> : <Feedback message="Rôle administrateur requis." kind="error" />;
